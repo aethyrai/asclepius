@@ -1,0 +1,17 @@
+/* The two bundled fonts. Local files only: the page makes no network request. The files are the
+   unchanged releases of the Braille Institute's Atkinson Hyperlegible Next and Mono (OFL 1.1, see
+   OFL.txt; source, commit and SHA-256 in NOTICE). */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  src: url("AtkinsonHyperlegibleMono-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}

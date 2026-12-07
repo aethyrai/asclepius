@@ -1,0 +1,52 @@
+# Changelog
+
+## 0.2.0 (beta)
+
+The first public release. asclepius has one job: post-quantum readiness.
+
+- **A scan for quantum-vulnerable cryptography.** Source code, certificates and keys, keys inside
+  other files, SSH and TLS settings, cloud and VPN settings, and dependency manifests.
+  Technical: `asc pq-scan`, with text, JSON, SARIF and CycloneDX CBOM output. Exit codes 0, 1 and 2.
+- **A reader for SSH and TLS settings.** It knows the directives, so a removal is not a finding and a
+  keyword such as `HIGH` is one.
+  Technical: `configscan.py`, the pack table `config_algorithms`. An unclassified name or a templated
+  value blocks `quantum_ready`.
+- **Each result states what the scan covered.** The list of what the scan read, skipped and does not
+  speak for is the same in a scan result and in the signed attestation.
+  Technical: the key `coverage` in each JSON result, from one builder. The key `unreadable` lists
+  each path that the scan could not read (at most 1,000, with `unreadable_truncated`). A result is not
+  clean when a path is unreadable or a settings name is not classified, from each command.
+  Each result names its rule file and the hash of that file (`pack_file`, `pack_sha256`), so a reader
+  can compare the hash with the one in the attestation. The key `ast_scan` is true for a result of
+  `pq-scan --ast`. It is false for each other result: the dashboard, the terminal dashboard and the
+  attestation do not run the syntax-tree scan, so the findings of an `--ast` result can differ from
+  theirs.
+- **An inventory that states its source.** Each algorithm in the CBOM lists the full text of its
+  findings, so "private key" can be told from a key that the tool parsed.
+  Technical: the component property `asclepius:detail`, at most five for one component. The property
+  `asclepius:details-omitted` gives the count of the ones that are not listed.
+- **A ranking of findings.** Each finding has a score: years past the federal migration deadline.
+  Technical: `risk.py`, `exposure` in each output, `risk_inputs`, the policy block `risk:`.
+- **A migration plan.** Also in the format of OMB Memorandum M-26-15.
+  Technical: `asc migrate`, `asc migrate --framework omb-m-26-15`. The plan is built one time as
+  data: `migration.json`, `MIGRATION_PLAN.md` and `scaffold/` are three views of it.
+- **Signed evidence.** One signature covers the statement and the inventory.
+  Technical: `asc attest` and `asc verify --cbom`, ML-DSA-65 (FIPS 204), attestation `schema_version`
+  "2" with `cbom.sha256`, `pack.sha256` and `coverage`.
+- **Control lists from primary documents.** NIST SP 800-53, NIST SP 800-171, CMMC, CNSA 2.0 and OMB
+  M-26-15, each with its source.
+  Technical: `frameworks.py`, `docs/standards/`.
+- **A dashboard in the browser and in the terminal.**
+  Technical: `asc dashboard`, `asc tui`. No network request. `asc dashboard --build DIR` writes the
+  page and its data, and `asc dashboard --serve DIR` shows that directory later with no scan. The
+  server answers on the loopback address only, serves a fixed list of files, and sends a
+  Content-Security-Policy that stops each request to another origin.
+- **It fails closed.** A wrong pack, an empty pack, a pattern that cannot run and an unknown name in a
+  settings file do not give a clean result.
+  Technical: exit 2. A pack id resolves only through the pack directories (CWE-427).
+
+Note for a user of an earlier private build: the rules "SSH classical key exchange / host keys
+(config)" and "TLS classical key exchange (config)" are replaced by the settings reader. A policy file
+that ignores a finding by that text no longer matches. The new findings read
+`SSH: <name> in <directive>` and `TLS: <name> in <directive>`. A JSON result has the key
+`coverage` in place of `scope`, and the settings counts are in `coverage.settings`.

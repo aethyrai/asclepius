@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aethyrai/asclepius/blob/main/python/src/asclepius/data/pack.schema.json",
+  "title": "asclepius crypto-rule pack",
+  "description": "A data-driven set of crypto rules for the post-quantum readiness scan.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Stable machine identifier, e.g. 'pq-readiness'."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable pack name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri"
+      },
+      "description": "Reference URLs for the rules in the pack."
+    },
+    "published": {
+      "type": "string",
+      "description": "ISO-8601 date the pack was published, e.g. '2026-06-15'."
+    },
+    "crypto_indicators": {
+      "type": "array",
+      "description": "Quantum-vulnerable cryptography patterns for `asc pq-scan` (readiness, not compromise).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "patterns"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "vulnerable",
+              "weakened",
+              "safe"
+            ],
+            "description": "'vulnerable' = Shor-breakable (RSA/ECC/DH/DSA); 'weakened' = Grover-weakened/legacy; 'safe' = already post-quantum (ML-KEM/ML-DSA/...)."
+          },
+          "advice": {
+            "type": "string",
+            "description": "Migration guidance, e.g. 'use ML-KEM / ML-DSA'."
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Regexes matched against source lines (e.g. crypto API calls, PEM headers)."
+          },
+          "file_globs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional: only apply this rule to matching filenames."
+          }
+        }
+      }
+    },
+    "crypto_dependencies": {
+      "type": "array",
+      "description": "Dependencies that bring quantum-vulnerable crypto in (matched against requirements*.txt / package.json).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string",
+            "description": "Canonical ecosystem (pypi/npm/...); omit to match any."
+          },
+          "algorithms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Classical algorithms the dependency provides (RSA, ECDSA, ...)."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "config_algorithms": {
+      "description": "Algorithm names in SSH/TLS settings files, by family and status (fnmatch patterns, case-insensitive). Precedence: safe, vulnerable, weakened, selector, neutral. 'selector' is a cipher-string keyword that expands to suites with classical key exchange.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ssh": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vulnerable": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "weakened": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "safe": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "neutral": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "selector": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vulnerable": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "weakened": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "safe": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "neutral": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "selector": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "tls_protocols": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vulnerable": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "weakened": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "safe": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "neutral": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "selector": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

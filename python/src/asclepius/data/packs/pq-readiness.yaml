@@ -1,0 +1,414 @@
+id: pq-readiness
+name: Post-quantum readiness — quantum-vulnerable cryptography
+description: >
+  NOT a compromise pack. Run with `asc pq-scan`. Flags cryptography a future quantum
+  computer breaks (Shor: RSA, ECC/ECDSA/ECDH, Diffie-Hellman, DSA) or weakens (Grover &
+  legacy: short symmetric keys, MD5/SHA-1), so you can plan migration to ML-KEM (FIPS 203)
+  and ML-DSA (FIPS 204). Patterns target crypto API calls, imports, and PEM headers.
+references:
+  - https://csrc.nist.gov/pubs/fips/203/final
+  - https://csrc.nist.gov/pubs/fips/204/final
+  - https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards
+published: "2026-12-07"
+
+# Patterns are matched case-insensitively (so 'ed25519' also catches 'Ed25519PublicKey').
+crypto_indicators:
+  - id: rsa
+    name: RSA (Shor-breakable)
+    status: vulnerable
+    advice: "use ML-KEM for key exchange, ML-DSA for signatures"
+    patterns:
+      - 'rsa\.generate_private_key'
+      - 'RSA\.generate'
+      - 'crypto/rsa'
+      - 'getInstance\("[^"]*RSA'
+      - 'sha\d*with(rsa)'
+      - 'RSA_generate_key|EVP_PKEY_RSA'
+      - 'BEGIN RSA PRIVATE KEY'
+      - 'RSACryptoServiceProvider|RSA\.Create|RSAParameters|RSAOpenSsl|RSACng'  # .NET (incl. CNG)
+      - 'CngAlgorithm\.Rsa'                                               # .NET CngKey
+      - 'RsaPrivateKey|RsaPublicKey|\brsa::'                              # Rust (RustCrypto)
+      - 'OpenSSL::PKey::RSA'                                              # Ruby
+      - 'OPENSSL_KEYTYPE_RSA'                                             # PHP
+      - 'kSecAttrKeyTypeRSA'                                              # Swift / Apple Security
+      - 'RSA-OAEP|RSA-PSS|RSASSA-PKCS1'                                   # WebCrypto / SubtleCrypto
+      - 'CKM_RSA'                                                         # PKCS#11 / HSM mechanism
+      - 'crypto\.generate_key\(\s*:rsa'                                   # Erlang / Elixir
+      - 'generateKeyPair(Sync)?\(\s*[''"]rsa'                            # Node.js crypto (rsa, rsa-pss)
+      - '\b(public|private)(En|De)crypt\('                                # Node.js crypto RSA encryption
+      - 'createSign\(|createVerify\('                                    # Node.js crypto (RSA/ECDSA/DSA keys)
+      - 'key_type\s*[=:]\s*[''"]?rsa\b'                                 # Vault PKI / Terraform
+
+  - id: ecc
+    name: Elliptic-curve crypto (ECDSA/ECDH/EC — Shor-breakable)
+    status: vulnerable
+    advice: "use ML-KEM / ML-DSA"
+    patterns:
+      - 'ec\.generate_private_key'
+      - '\becdsa\b|\becdh\b'
+      - 'crypto/ecdsa|crypto/elliptic'
+      - 'EC_KEY_new|EC_KEY_generate_key|EVP_PKEY_EC'                      # OpenSSL low-level
+      - 'secp(192|224|256|384|521)[kr]1|prime(192|256)v1|brainpoolP\d+(r|t)1|nistp(256|384|521)'
+      - 'getInstance\("[^"]*EC(DSA)?'
+      - 'sha\d*with(ecdsa)'
+      - 'BEGIN EC PRIVATE KEY'
+      - '\bECDsa\w*|ECDiffieHellman|CngAlgorithm\.ECD'                    # .NET (ECDsa/ECDsaCng/ECDsaP256/CngKey)
+      - '\b(p256|p384|p521|k256|ecdsa|elliptic_curve)::'                  # Rust (RustCrypto)
+      - 'OpenSSL::PKey::EC'                                               # Ruby
+      - 'OPENSSL_KEYTYPE_EC'                                              # PHP
+      - 'kSecAttrKeyTypeEC(SECPrimeRandom)?|\bP(256|384|521)\.(Signing|KeyAgreement)'  # Swift CryptoKit
+      - 'CKM_EC[C_]|CKM_ECDSA'                                            # PKCS#11 / HSM mechanism
+      - 'generateKeyPair(Sync)?\(\s*[''"]ec[''"]'                         # Node.js crypto
+      - '\bschnorr|bip-?340'                                              # Schnorr over secp256k1 (Nostr, Bitcoin)
+      - 'key_type\s*[=:]\s*[''"]?ec\b'                                  # Vault PKI / Terraform
+
+  - id: curve25519
+    name: Curve25519 family — Ed25519/X25519 (classical ECC, Shor-breakable)
+    status: vulnerable
+    advice: "classical despite modern reputation; migrate to ML-DSA / ML-KEM"
+    patterns:
+      - 'ed25519|ed448|x25519|x448|curve25519|eddsa'
+      - 'nacl\.signing|nacl\.public'
+      - 'crypto/ed25519'
+      - 'EVP_PKEY_ED25519|EVP_PKEY_X25519|NID_X25519'
+
+  - id: diffie-hellman
+    name: Diffie-Hellman key exchange (Shor-breakable)
+    status: vulnerable
+    advice: "use ML-KEM"
+    patterns:
+      - 'DiffieHellman'
+      - 'dh\.generate_parameters'
+      - 'DH_generate_key|DH_new'
+      - 'crypto/dh'
+      - 'getInstance\("DH("|/)'
+      - 'OpenSSL::PKey::DH'                                               # Ruby
+      - 'OPENSSL_KEYTYPE_DH'                                              # PHP
+      - 'CKM_DH\b|CKM_X9_42_DH'                                           # PKCS#11 / HSM mechanism
+      - 'crypto\.generate_key\(\s*:dh\b'                                  # Erlang / Elixir
+      - 'BEGIN (X9\.42 )?DH PARAMETERS'                                   # dhparam.pem (nginx / OpenSSL)
+
+  - id: dsa
+    name: DSA signatures (Shor-breakable)
+    status: vulnerable
+    advice: "use ML-DSA"
+    patterns:
+      - 'dsa\.generate_private_key'
+      - '\bDSA\.generate'
+      - 'getInstance\("DSA'
+      - 'sha\d*with(dsa)'
+      - '\bDSACryptoServiceProvider|\bDSA\.Create'                       # .NET (\b: ECDsa.Create is not a DSA hit)
+      - 'OpenSSL::PKey::DSA'                                              # Ruby
+      - 'OPENSSL_KEYTYPE_DSA'                                            # PHP
+      - 'BEGIN DSA PRIVATE KEY'
+      - 'CKM_DSA'                                                         # PKCS#11 / HSM mechanism
+      - 'crypto\.generate_key\(\s*:(dss|dsa)'                            # Erlang / Elixir
+
+  - id: jwt-alg
+    name: JWT classical signing algorithm (RS/ES/PS/EdDSA — Shor-breakable)
+    status: vulnerable
+    advice: "JWTs signed with RSA/ECDSA/EdDSA are Shor-breakable; plan PQ signing"
+    patterns:
+      - '"alg"\s*:\s*"(RS|ES|PS)(256|384|512)"'
+      - '"alg"\s*:\s*"EdDSA"'
+      - '["''](RS|ES|PS)(256|384|512)["'']'    # code-level: algorithm="RS256", algorithms=["ES384"], …
+      - 'algorithms?\s*[=:]\s*\[?\s*["'']?EdDSA'
+
+  - id: ssh-pubkey
+    name: SSH classical public key
+    status: vulnerable
+    advice: "ssh-rsa/ecdsa/ed25519 keys are Shor-breakable"
+    file_globs: ["*.pub", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2"]
+    patterns:
+      - 'ssh-rsa|ssh-dss|ecdsa-sha2-nistp|ssh-ed25519|sk-ssh-ed25519|sk-ecdsa-sha2'
+
+  - id: ssh-privkey
+    name: SSH classical private key (Shor-breakable)
+    status: vulnerable
+    advice: "OpenSSH RSA/ECDSA/Ed25519/DSA private keys are Shor-breakable; rotate to PQ when supported"
+    file_globs: ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "*_rsa", "*_ecdsa", "*_ed25519"]
+    patterns:
+      - 'BEGIN OPENSSH PRIVATE KEY|BEGIN (RSA|DSA|EC) PRIVATE KEY'
+
+  - id: jwk
+    name: JSON Web Key with classical key type (RSA/EC/OKP — Shor-breakable)
+    status: vulnerable
+    advice: "JWK kty RSA/EC and OKP(Ed25519/Ed448) are classical; plan PQ keys"
+    patterns:
+      # \\? : the same JWK serialised INTO a JSON string has escaped quotes (\"kty\": \"RSA\")
+      - '\\?"kty\\?"\s*:\s*\\?"RSA\\?"'
+      - '\\?"kty\\?"\s*:\s*\\?"EC\\?"'
+      - '\\?"kty\\?"\s*:\s*\\?"OKP\\?"'
+
+  - id: legacy-hash
+    name: Legacy hash MD5/SHA-1 (broken classically; Grover compounds)
+    status: weakened
+    advice: "use SHA-256/384/512 or SHA-3"
+    patterns:
+      - 'hashlib\.(md5|sha1)|hashlib\.new\(.?(md5|sha1)'
+      - 'createHash\(.?(md5|sha1)'
+      - 'MessageDigest\.getInstance\(.?(md5|sha-?1)'
+      - 'crypto/md5|crypto/sha1'
+      - 'Digest::(MD5|SHA1)'
+      - 'sha1::Sha1|md5::Md5|Sha1::new|Md5::new'
+      - '(MD5|SHA1)\.Create|MD5CryptoServiceProvider|SHA1Managed'        # .NET
+      - 'hash\(\s*["''](md5|sha1)'                                       # PHP hash('md5', …)
+
+  - id: weak-symmetric
+    name: Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened)
+    status: weakened
+    advice: "use AES-256-GCM; remove DES/3DES/RC4"
+    patterns:
+      - '\b(DES|3DES|TripleDES|DESede)\b'
+      - '\b(RC2|RC4|ARC4|ARCFOUR)\b'
+      - 'AES-128|aes_128|AES/128'
+      - 'DESCryptoServiceProvider|TripleDESCryptoServiceProvider|RC2CryptoServiceProvider'  # .NET
+      - 'OPENSSL_CIPHER_(DES|RC2|RC4)|MCRYPT_(DES|TRIPLEDES|RC4)'        # PHP
+
+  # --- Cloud key services, hardware modules, VPN, PGP, S/MIME (0.2.0) ---
+  # Each pattern needs an ASSIGNMENT or an API context, so a sentence that only names a key spec
+  # does not match. A symmetric or post-quantum spec (SYMMETRIC_DEFAULT, HMAC_256, ML_DSA_65) matches
+  # nothing here.
+  - id: cloud-kms
+    name: Cloud KMS asymmetric key (classical RSA/ECC key spec)
+    status: vulnerable
+    advice: "create the key with a post-quantum key spec (ML-KEM / ML-DSA) when your provider offers it"
+    patterns:
+      # AWS KMS: KeySpec / CustomerMasterKeySpec (API, CloudFormation, Terraform, CLI)
+      - '(?:KeySpec|KeyPairSpec|CustomerMasterKeySpec|key_spec|key_pair_spec|customer_master_key_spec|key-spec|key-pair-spec)\W{1,6}(?:RSA_(?:2048|3072|4096)|ECC_NIST_P(?:256|384|521)|ECC_NIST_EDWARDS25519|ECC_SECG_P256K1)\b'
+      # Google Cloud KMS: CryptoKeyVersionAlgorithm
+      - '(?:algorithm|Algorithm)\W{1,6}(?:RSA_SIGN_|RSA_DECRYPT_|EC_SIGN_)[A-Z0-9_]+'
+      - 'CryptoKeyVersionAlgorithm\.(?:RSA_SIGN_|RSA_DECRYPT_|EC_SIGN_)[A-Z0-9_]+'
+      # gcloud CLI writes the algorithm in lower case with hyphens
+      - '--default-algorithm[=\s]\s*(?:rsa-sign|rsa-decrypt|ec-sign)-[a-z0-9-]+'
+      # Azure Key Vault: Terraform key_type, CLI --kty, SDK KeyType
+      - 'key_type\W{1,4}(?:RSA-HSM|RSA|EC-HSM|EC)\b'
+      - '--kty\s+(?:RSA|EC)(?:-HSM)?\b'
+      - 'KeyType\.(?:RsaHsm|Rsa|EcHsm|Ec)\b'
+      # Azure Bicep / ARM: kty in single quotes (a JWK uses double quotes: that is the jwk rule)
+      - "\\bkty\\s*:\\s*'(?:RSA|EC)(?:-HSM)?'"
+
+  - id: pkcs11
+    name: PKCS#11 classical mechanism or key type (RSA/EC/DH/DSA)
+    status: vulnerable
+    advice: "move the HSM object to a post-quantum mechanism (CKM_ML_KEM / CKM_ML_DSA, PKCS#11 3.2) when the module supports it"
+    patterns:
+      - '\bCKM_(?:RSA_[A-Z0-9_]+|ECDSA[A-Z0-9_]*|ECDH1_[A-Z0-9_]+|ECMQV_DERIVE|EC_KEY_PAIR_GEN|EC_EDWARDS_KEY_PAIR_GEN|EDDSA|DH_PKCS_[A-Z0-9_]+|X9_42_DH_[A-Z0-9_]+|DSA[A-Z0-9_]*)\b'
+      - '\bCKK_(?:RSA|EC|ECDSA|EC_EDWARDS|EC_MONTGOMERY|DSA|DH|X9_42_DH)\b'
+
+  - id: vpn-ipsec
+    name: VPN classical key exchange (IPsec/IKE, OpenVPN, WireGuard)
+    status: vulnerable
+    advice: "use a hybrid post-quantum key exchange (IKEv2 with ML-KEM, RFC 9370) where your VPN supports it"
+    file_globs: ["*.conf", "*.ovpn", "*.secrets", "*.conf.j2", "*.conf.tmpl", "*.conf.template", "*.conf.erb",
+                 "*.ovpn.j2"]
+    patterns:
+      # strongSwan / Libreswan proposals with a classical DH group (Libreswan writes dh14, dh19, …)
+      - '\b(?:ike|esp|ah|proposals|esp_proposals)\s*=.*\b(?:modp\d+|ecp\d+(?:bp)?|curve25519|x25519|curve448|x448|dh(?:2|5|1[4-9]|2[0-4]|31))\b'
+      # OpenVPN: a DH parameter file, a classical TLS cipher, an ECDH curve
+      - '\bdh\s+\S*(?:\.pem|/)\S*'
+      - '\btls-cipher\s+\S*(?:ECDHE|DHE)\S*'
+      - '\becdh-curve\s+\S+'
+      # WireGuard has no algorithm choice: its key exchange is always Curve25519
+      # (a template value such as {{ key }} too: the section is classical by its presence)
+      - '\bPrivateKey\s*=\s*\S+'
+
+  # A hybrid IKE proposal (RFC 9370: an additional key exchange `ke1_mlkem768`) is quantum-safe. This
+  # match spans the whole proposal, so the classical group inside it is not reported (the same rule
+  # as X25519MLKEM768 in TLS). A classical proposal on another line is still reported.
+  - id: vpn-ipsec-hybrid
+    name: Hybrid IKE proposal (classical group + ML-KEM, RFC 9370)
+    status: safe
+    advice: "hybrid key exchange — already migration-ready"
+    file_globs: ["*.conf", "*.secrets", "*.conf.j2", "*.conf.tmpl", "*.conf.template", "*.conf.erb"]
+    patterns:
+      - '\b(?:ike|esp|ah|proposals|esp_proposals)\s*=.*\bke\d+_(?:mlkem|kyber)\d+.*'
+
+  - id: pgp
+    name: PGP/OpenPGP key or signature (classical unless stated)
+    status: vulnerable
+    advice: "plan the move to post-quantum OpenPGP algorithms (ML-KEM + ML-DSA composites) as your tools support them"
+    patterns:
+      - '-----BEGIN PGP (?:PUBLIC|PRIVATE) KEY BLOCK-----'
+      - '-----BEGIN PGP SIGNATURE-----'
+      - '\bgpg2?\b.*\s--(?:gen-key|generate-key|full-gen-key|full-generate-key|quick-gen-key|quick-generate-key)\b'
+      # a signature or an encryption with gpg is a use of the classical key
+      - '\bgpg2?\b.*\s--(?:detach-sign|clear-sign|clearsign|sign|encrypt|recipient|sign-key)\b'
+      - '\bgpg[Ss]ign\s*=?\s*true\b'
+
+  - id: smime
+    name: S/MIME or CMS/PKCS#7 signature or encryption (classical certificates)
+    status: vulnerable
+    advice: "S/MIME and CMS use the RSA/ECDSA key of a certificate; plan post-quantum certificates"
+    patterns:
+      - '-----BEGIN PKCS7-----'
+      - '\bsmime\.p7[sm]\b'
+      - '\bopenssl\s+smime\b'
+      - '\bopenssl\s+cms\b.*\s-(?:sign|encrypt)\b'
+      - 'application/(?:x-)?pkcs7-(?:signature|mime)'
+      - '\b(?:PKCS7_sign|CMS_sign|PKCS7SignatureBuilder|CMSSignedDataGenerator|SignedCms)\b'
+      # enveloped data is RSA key transport: the harvest-now-decrypt-later case
+      - '\b(?:PKCS7_encrypt|CMS_encrypt|PKCS7EnvelopeBuilder|CMSEnvelopedDataGenerator|EnvelopedCms)\b'
+
+  # --- Post-quantum cryptography already in use (positive signals; info, non-blocking) ---
+  # These surface migration *progress* — code that's already PQ — so a readiness report and CBOM
+  # show what's done, not just what's left. The FIPS acronyms (ML-KEM/ML-DSA/SLH-DSA/FN-DSA) are not
+  # English words, so they're matched UNANCHORED (catches NID_MLKEM768, MLDSASigner, x_mlkem768,
+  # ml_kem_768). The FP-prone bare words (Kyber/Dilithium/Falcon — Star-Trek/surname/web-framework)
+  # stay GATED: they only count with a size suffix, a CRYSTALS qualifier, a Bouncy-Castle PQC API
+  # token, or a liboqs OQS_ context. Covers liboqs, oqs-provider, BouncyCastle, AWS-LC/BoringSSL.
+  - id: pq-mlkem
+    name: ML-KEM / Kyber (post-quantum KEM, FIPS 203)
+    status: safe
+    advice: "post-quantum key encapsulation — already migration-ready"
+    patterns:
+      - 'ML[-_]?KEM[-_]?(512|768|1024)?'                              # MLKEM, ML-KEM, NID_MLKEM768, MLKEMGenerator
+      - 'Kyber[-_]?(512|768|1024)'                                    # Kyber WITH size (bare "Kyber" not matched)
+      - 'Kyber(KEM|Generator|Extractor|KeyGenerationParameters)'     # Bouncy Castle PQC API
+      - 'CRYSTALS[- _]?Kyber|OQS_KEM_alg_kyber|OQS_KEM_new'          # CRYSTALS-Kyber / liboqs
+
+  - id: pq-mldsa
+    name: ML-DSA / Dilithium (post-quantum signatures, FIPS 204)
+    status: safe
+    advice: "post-quantum signatures — already migration-ready"
+    patterns:
+      - 'ML[-_]?DSA[-_]?(44|65|87)?'                                  # MLDSA, ML-DSA, NID_MLDSA65, MLDSASigner
+      - 'Dilithium[-_]?[235]'                                         # Dilithium WITH size (Dilithium2, dilithium_3)
+      - 'Dilithium(Signer|Generator|KeyPair|KeyGenerationParameters|PrivateKey|PublicKey)'  # Bouncy Castle PQC API
+      - 'CRYSTALS[- _]?Dilithium|OQS_SIG_alg_dilithium|OQS_SIG_new'  # CRYSTALS-Dilithium / liboqs
+
+  - id: pq-slhdsa
+    name: SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205)
+    status: safe
+    advice: "post-quantum stateless hash-based signatures"
+    patterns:
+      - 'SLH[-_]?DSA'                                                 # SLHDSA, SLH-DSA, SLHDSASigner
+      - 'SPHINCS(\+|Plus)'                                            # SPHINCS+ / SPHINCSPlusSigner
+
+  - id: pq-falcon
+    name: FN-DSA / FALCON (post-quantum signatures)
+    status: safe
+    advice: "post-quantum signatures (FN-DSA)"
+    patterns:
+      - 'FN[-_]?DSA'                                                  # FN-DSA / FNDSA
+      - 'falcon[-_]?(512|1024)'                                       # Falcon WITH size (web framework "falcon" not matched)
+      - 'Falcon(Signer|KeyPair|KeyPairGenerator|Generator)'          # Bouncy Castle PQC API (vs falcon.App)
+
+  # Hybrid kex tokens embed a classical name (X25519/secp256r1) that the classical rules also
+  # match — scan_crypto suppresses that overlapping classical finding (see _resolve_hybrid_overlaps).
+  - id: pq-hybrid
+    name: Hybrid post-quantum key exchange (classical + ML-KEM)
+    status: safe
+    advice: "hybrid PQ key exchange — transitional best practice"
+    patterns:
+      - 'X25519[-_]?(MLKEM|Kyber)\d*'
+      - 'secp(256r1|384r1)[-_]?(MLKEM|Kyber)\d*'
+      - 'sntrup761x25519'
+      # X-Wing KEM, plus an immediately following "(ML-KEM-768 + X25519)" so the match SPAN covers
+      # the classical name inside it (only the first match per rule per line is recorded)
+      - '\bX-?Wing\b(?:\s*\([^)\n]{0,80}\))?'
+      # hybrids written out in prose / config: "ML-KEM-768 + X25519", "X25519 + ML-KEM-768"
+      - 'ML[-_]?KEM[-_]?\d*\s*\+\s*X25519|X25519\s*\+\s*ML[-_]?KEM[-_]?\d*'
+
+# Dependencies that bring quantum-vulnerable crypto into a project — matched against
+# requirements*.txt / package.json by `asc pq-scan` (advisory inventory; severity info). Flags
+# WHICH libraries a migration must account for, complementing the source-call detection above.
+# Algorithm NAMES in SSH and TLS settings files (sshd_config, nginx, Apache, HAProxy, openssl.cnf).
+# The settings reader (configscan.py) parses the directives; this table says what each name means.
+# fnmatch patterns, case-insensitive. Precedence: safe, vulnerable, weakened, selector, neutral — so a hybrid
+# (X25519MLKEM768, sntrup761x25519-sha512) is safe although it contains a classical name.
+# "neutral" = known, and not a finding (symmetric AES-256, SHA-2 MACs, selector keywords).
+# A name that NO list matches is reported in the scan scope as unclassified. Add it here.
+config_algorithms:
+  ssh:            # KexAlgorithms, HostKeyAlgorithms, PubkeyAcceptedAlgorithms, CASignatureAlgorithms, Ciphers, MACs
+    vulnerable: ["diffie-hellman-group*", "ecdh-sha2-*", "curve25519-sha256*", "curve448-sha512*",
+                 "ssh-rsa*", "rsa-sha2-*", "ecdsa-sha2-*", "ssh-ed25519*", "ssh-ed448*", "ssh-dss*",
+                 "sk-ecdsa-sha2-*", "sk-ssh-ed25519*", "gss-*", "x509v3-*"]
+    weakened:   ["3des-cbc", "arcfour*", "blowfish-cbc", "cast128-cbc", "hmac-md5*", "hmac-sha1*",
+                 "hmac-ripemd160*", "umac-64*", "aes128-*", "aes192-*",
+                 # no encryption / no integrity at all: not a quantum question, and never "fine"
+                 "none"]
+    safe:       ["sntrup761x25519-sha512*", "mlkem768x25519-sha256", "mlkem768nistp256-sha256",
+                 "mlkem1024nistp384-sha384"]
+    neutral:    ["aes256-*", "chacha20-poly1305@openssh.com", "hmac-sha2-*", "umac-128*"]
+  tls:            # cipher-string tokens, group/curve names and signature-algorithm names
+    vulnerable: ["ECDHE*", "EECDH*", "DHE*", "EDH*", "kRSA", "aRSA", "RSA", "ECDH*", "DH", "kEECDH",
+                 "kECDHE", "kDHE", "kEDH", "aECDSA", "ECDSA", "aDSS", "DSS", "DSA", "RSA-PSS", "PSS",
+                 # an OpenSSL suite name without a key-exchange prefix uses RSA key exchange
+                 "AES*-SHA*", "AES*-GCM-SHA*", "AES*-CCM*", "CAMELLIA*-SHA*", "ARIA*-GCM-SHA*",
+                 "DES-CBC3-SHA", "DES-CBC-SHA", "RC4-SHA", "RC4-MD5", "NULL-SHA*", "NULL-MD5",
+                 "prime256v1", "secp*", "sect*", "P-256", "P-384", "P-521", "brainpool*", "c2pnb*",
+                 "X25519", "X448", "curve25519", "curve448", "ffdhe*",
+                 # TLS 1.3 signature scheme names
+                 "rsa_pss_*", "rsa_pkcs1_*", "ecdsa_*", "ed25519", "ed448"]
+    weakened:   ["RC4*", "3DES", "DES*", "MD5", "SHA1", "SHA", "NULL", "EXPORT*", "LOW", "aNULL", "eNULL",
+                 "AES128", "AES128-*", "TLS_AES_128_*"]
+    safe:       ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM*",
+                 "X25519Kyber768*", "p256_mlkem768", "x25519_mlkem768", "p384_mlkem1024",
+                 "mldsa*", "ml-dsa*", "slhdsa*", "slh-dsa*"]
+    # A selector keyword names no single suite: it EXPANDS to a set, and every TLS 1.2 suite in that
+    # set uses RSA, DHE, ECDHE or PSK key exchange. Reported as quantum-vulnerable. It fails a gate.
+    selector:   ["HIGH", "DEFAULT", "MEDIUM", "ALL", "COMPLEMENTOFDEFAULT", "COMPLEMENTOFALL", "FIPS",
+                 "SUITEB*", "AES", "AES256", "AESGCM", "AESCCM", "AESCCM8", "CHACHA20*", "CAMELLIA*",
+                 "ARIA*", "SEED", "IDEA", "SHA256", "SHA384", "PSK", "kPSK", "aPSK", "kRSAPSK", "kDHEPSK",
+                 "kECDHEPSK", "TLSv1.2", "TLSv1", "TLSv1.0", "SSLv3", "PROFILE=SYSTEM"]
+    # TLS 1.3 suite names carry no key exchange (the group list decides it): neutral
+    neutral:    ["TLS_AES_*", "TLS_CHACHA20_*", "TLSv1.3", "auto", "automatic"]
+  tls_protocols:
+    weakened:   ["SSLv2", "SSLv3", "TLSv1", "TLSv1.0", "TLSv1.1", "DTLSv1", "DTLSv1.0"]
+    neutral:    ["TLSv1.2", "TLSv1.3", "DTLSv1.2", "DTLSv1.3"]
+
+crypto_dependencies:
+  # Python (pypi)
+  - {name: cryptography, ecosystem: pypi, algorithms: [RSA, ECDSA, ECDH, DH, DSA], note: "general-purpose classical asymmetric primitives"}
+  - {name: pycryptodome, ecosystem: pypi, algorithms: [RSA, DSA, ECC]}
+  - {name: pycryptodomex, ecosystem: pypi, algorithms: [RSA, DSA, ECC]}
+  - {name: rsa, ecosystem: pypi, algorithms: [RSA]}
+  - {name: ecdsa, ecosystem: pypi, algorithms: [ECDSA, ECDH]}
+  - {name: pyopenssl, ecosystem: pypi, algorithms: [RSA, ECDSA, DH]}
+  - {name: paramiko, ecosystem: pypi, algorithms: [RSA, ECDSA], note: "SSH client/server; classical host/user keys"}
+  - {name: pyjwt, ecosystem: pypi, algorithms: [RSA, ECDSA], note: "RS*/ES*/PS* JWT algorithms are classical"}
+  - {name: pynacl, ecosystem: pypi, algorithms: [X25519, Ed25519], note: "Curve25519 (Shor-breakable)"}
+  - {name: m2crypto, ecosystem: pypi, algorithms: [RSA, ECDSA, DH, DSA]}
+  - {name: cryptg, ecosystem: pypi, algorithms: [RSA]}
+  - {name: authlib, ecosystem: pypi, algorithms: [RSA, ECDSA], note: "JOSE/OAuth; classical JWS algorithms"}
+  - {name: jwcrypto, ecosystem: pypi, algorithms: [RSA, ECDSA]}
+  - {name: python-jose, ecosystem: pypi, algorithms: [RSA, ECDSA]}
+  # npm
+  - {name: node-rsa, ecosystem: npm, algorithms: [RSA]}
+  - {name: elliptic, ecosystem: npm, algorithms: [ECDSA, ECDH]}
+  - {name: node-forge, ecosystem: npm, algorithms: [RSA, ECDSA, DH]}
+  - {name: jsrsasign, ecosystem: npm, algorithms: [RSA, ECDSA]}
+  - {name: jsonwebtoken, ecosystem: npm, algorithms: [RSA, ECDSA], note: "RS*/ES*/PS* JWT algorithms are classical"}
+  - {name: jose, ecosystem: npm, algorithms: [RSA, ECDSA, Ed25519], note: "JOSE/JWT; classical JWS algorithms"}
+  - {name: node-jose, ecosystem: npm, algorithms: [RSA, ECDSA]}
+  - {name: tweetnacl, ecosystem: npm, algorithms: [X25519, Ed25519], note: "Curve25519 (Shor-breakable)"}
+  - {name: sshpk, ecosystem: npm, algorithms: [RSA, ECDSA]}
+  - {name: secp256k1, ecosystem: npm, algorithms: [ECDSA], note: "secp256k1 curve — Shor-breakable"}
+  - {name: "@noble/curves", ecosystem: npm, algorithms: [ECDSA, ECDH, Ed25519]}
+  # Rust (cargo)
+  - {name: rsa, ecosystem: cargo, algorithms: [RSA]}
+  - {name: ed25519-dalek, ecosystem: cargo, algorithms: [Ed25519], note: "Curve25519 (Shor-breakable)"}
+  - {name: x25519-dalek, ecosystem: cargo, algorithms: [X25519], note: "Curve25519 (Shor-breakable)"}
+  - {name: ecdsa, ecosystem: cargo, algorithms: [ECDSA]}
+  - {name: p256, ecosystem: cargo, algorithms: [ECDSA, ECDH]}
+  - {name: p384, ecosystem: cargo, algorithms: [ECDSA, ECDH]}
+  - {name: k256, ecosystem: cargo, algorithms: [ECDSA], note: "secp256k1"}
+  - {name: openssl, ecosystem: cargo, algorithms: [RSA, ECDSA, DH]}
+  - {name: ring, ecosystem: cargo, algorithms: [RSA, ECDSA, Ed25519, ECDH]}
+  # Go (module paths)
+  - {name: golang.org/x/crypto, ecosystem: go, algorithms: [RSA, ECDSA, Ed25519, X25519], note: "classical primitives in x/crypto"}
+  # Java/Kotlin (maven artifactId / gradle coordinate)
+  - {name: bcprov-jdk18on, ecosystem: maven, algorithms: [RSA, ECDSA, DH, DSA], note: "Bouncy Castle provider"}
+  - {name: bcprov-jdk15on, ecosystem: maven, algorithms: [RSA, ECDSA, DH, DSA], note: "Bouncy Castle provider (legacy)"}
+  - {name: bcpkix-jdk18on, ecosystem: maven, algorithms: [RSA, ECDSA], note: "Bouncy Castle PKIX"}
+  - {name: jjwt-api, ecosystem: maven, algorithms: [RSA, ECDSA], note: "JJWT; RS*/ES* are classical"}
+  # .NET (nuget PackageReference)
+  - {name: BouncyCastle.Cryptography, ecosystem: nuget, algorithms: [RSA, ECDSA, DH, DSA]}
+  - {name: Portable.BouncyCastle, ecosystem: nuget, algorithms: [RSA, ECDSA, DH, DSA]}
+  - {name: jose-jwt, ecosystem: nuget, algorithms: [RSA, ECDSA], note: "JOSE; RS*/ES* are classical"}
+  - {name: System.IdentityModel.Tokens.Jwt, ecosystem: nuget, algorithms: [RSA, ECDSA]}
+  # Ruby (rubygems)
+  - {name: jwt, ecosystem: rubygems, algorithms: [RSA, ECDSA], note: "RS*/ES* JWT algorithms are classical"}
+  - {name: rbnacl, ecosystem: rubygems, algorithms: [X25519, Ed25519], note: "Curve25519 (Shor-breakable)"}
+  - {name: ed25519, ecosystem: rubygems, algorithms: [Ed25519], note: "Curve25519 (Shor-breakable)"}

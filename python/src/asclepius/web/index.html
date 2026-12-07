@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Asclepius — Cryptographic Assurance</title>
+<!--
+  Offline, zero-egress dashboard for asclepius PQ-readiness scans.
+  - No network calls. No CDN. No build step. No telemetry.
+  - Bundled fonts (Atkinson Hyperlegible Next and Mono, OFL 1.1). No inline style or script.
+  - Renders from a `results.json` (asc pq-scan --format json) and an optional `attestation.json`
+    (asc attest). When opened with no data, shows a REAL sample scan (web/sample-data.js).
+  The page makes no network request. It SHOWS a scan and an attestation. It does not check a
+  signature: `asc verify` does that.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="layout.css">
+<link rel="stylesheet" href="components.css">
+</head>
+<body>
+  <p id="file-notice">Open this page with <code>asc dashboard</code>. A page opened from a file cannot load its modules.</p>
+  <div id="app"></div>
+  <div class="dropzone" id="dropzone">
+    <div class="dropbox">
+      <div class="drop-title">Drop results.json and attestation.json</div>
+      <div class="muted drop-text">
+        Made offline by:<br>
+        <span class="m">asc pq-scan ./repo --format json &gt; results.json</span><br>
+        <span class="m">asc attest ./repo --secret k.sec --public k.pub</span><br>
+        The second command writes attestation.json, attestation.json.sig and attestation.cbom.json.
+      </div>
+    </div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

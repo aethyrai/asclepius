@@ -1,0 +1,37 @@
+name: Missing finding
+description: The tool did not report a use of classical cryptography.
+labels: ["false-negative"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `asc --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The smallest input that the tool must report
+      description: One file with a few lines, and its file name. Remove all secrets and all real keys.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Where is the cryptography?
+      options:
+        - Source code
+        - A certificate or a key file
+        - A key inside another file
+        - An SSH or TLS settings file
+        - A cloud, VPN or other settings file
+        - A dependency manifest
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: A link to the documentation of the library, the format or the setting.

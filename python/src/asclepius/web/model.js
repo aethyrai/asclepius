@@ -1,0 +1,280 @@
+// Scan result and attestation to a view model. Pure: no DOM, no window. Every value comes from a
+// field of a loaded file; nothing here invents a metric.
+
+// CWE tags asclepius assigns per category (see report.py _CWE).
+export const CWE = {
+  "quantum-vulnerable": ["CWE-327"],
+  "quantum-weakened": ["CWE-326", "CWE-328"],
+  "quantum-safe": [],
+  "quantum-dependency": ["CWE-1357"],
+};
+// The text of `detail` before the first " — " that is outside a bracket, with each bracketed part
+// removed (nested ones too). A bracket with no close takes the rest; a close with no open is text.
+// An exact port of report._outside_brackets: one table of pairs tests the two.
+function outsideBrackets(detail) {
+  var out = [], depth = 0;
+  for (var i = 0; i < detail.length; i++) {
+    var ch = detail[i];
+    if (ch === "(") {
+      if (depth === 0) while (out.length && /\s/.test(out[out.length - 1])) out.pop();   // the space before a bracket goes with it
+      depth++;
+    } else if (ch === ")" && depth) {
+      depth--;
+    } else if (depth === 0) {
+      if (detail.startsWith(" — ", i)) break;
+      out.push(ch);
+    }
+  }
+  return out.join("");
+}
+
+// The name of the primitive, as report._algo_name names it in the CBOM.
+export function algoName(detail) {
+  var d = String(detail);
+  var m = /^(SSH|TLS): (.*) in /.exec(d);
+  if (m && d.indexOf(" in ") >= 0) return d.slice(m[1].length + 2, d.lastIndexOf(" in ")) + " (" + m[1] + " setting)";
+  var name = outsideBrackets(d).trim();
+  var prefixes = ["X.509 certificate ", "private key "];
+  for (var j = 0; j < prefixes.length; j++) if (name.startsWith(prefixes[j])) name = name.slice(prefixes[j].length);
+  return name.trim();
+}
+export function familyOf(name) {
+  var n = name.toUpperCase();
+  if (/^RSA/.test(n)) return "RSA";
+  if (/ELLIPTIC|ECDSA|ECDH|\bEC\b|CURVE|X25519|ED25519/.test(n)) return "ECC";
+  if (/ML-KEM|KYBER/.test(n)) return "ML-KEM";
+  if (/ML-DSA|DILITHIUM/.test(n)) return "ML-DSA";
+  if (/SLH-DSA|SPHINCS|FN-DSA|FALCON/.test(n)) return "SLH-DSA";
+  if (/SHA-?1|SHA-?256|SHA-?2|MD5|HASH/.test(n)) return "Hash";
+  if (/DES|3DES|RC4|AES|SYMMETRIC|CHACHA|BLOWFISH/.test(n)) return "Symmetric";
+  return name.split(/[\s/]/)[0];
+}
+export const RISK = {
+  "quantum-vulnerable": { key: "shor", label: "Shor-breakable" },
+  "quantum-weakened": { key: "grover", label: "Grover-weakened" },
+  "quantum-safe": { key: "safe", label: "Post-quantum" },
+  "quantum-dependency": { key: "dep", label: "Dependency" },
+};
+export function targetFor(family, category) {
+  if (category === "quantum-safe") return "— already post-quantum";
+  var m = {
+    RSA: "ML-KEM-1024 / ML-DSA-87", ECC: "ML-KEM-1024 / ML-DSA-87",
+    Symmetric: "AES-256-GCM", Hash: "SHA-384",
+  };
+  return m[family] || "ML-KEM / ML-DSA";
+}
+export function moduleOf(location) {
+  // The containing directory is the meaningful "module". Works for both relative sample paths
+  // (tls-ingress/terminator.py -> tls-ingress) and the absolute paths a real scan emits
+  // (/tmp/estate/device-identity/attest.go -> device-identity).
+  var path = String(location).split(":")[0];
+  var seg = path.split("/").filter(Boolean);
+  if (seg.length >= 2) return seg[seg.length - 2];
+  return seg[0] || path;
+}
+
+// ---- migration relevance (mirrors engine.finding_relevance) ----
+// Live crypto in source/cert is actionable; the same term in a doc/test/lockfile/log is a mention.
+var _SRC = /\.(py|pyi|js|mjs|cjs|ts|tsx|jsx|go|rs|java|c|h|cc|cpp|hpp|cxx|rb|php|swift|cs|kt|kts|scala|sh|bash|zsh|sol|vue|svelte|m|mm|dart|ex|exs|erl|clj|adb|ads|pl|pm|lua|r|jl|hs|ml|fs|groovy|gradle)$/;
+var _CERT = /\.(pem|crt|cer|der|csr|key|p12|pfx|pkcs12|jks|keystore|bks|pub)$/;
+var _DOC = /\.(md|markdown|rst|txt|adoc|puml|html|htm|tex)$/;
+var _CFG = /\.(json|yaml|yml|toml|ini|cfg|conf|xml|lock|properties|env)$/;
+var _LOCK = /(^|\/)(cargo\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|go\.sum|gemfile\.lock|composer\.lock)$/;
+var _TESTSEG = /(^|\/)(test|tests|__tests__|fixtures|testdata|e2e|bench|benches|benchmark|benchmarks|test-vectors|test_vectors|testvectors)(\/|$)/;
+export const ACTIONABLE = { source: 1, cert: 1, settings: 1 };  // settings = a parsed SSH/TLS directive
+
+export function classifyPath(location) {
+  var p = String(location).split(":")[0].toLowerCase();
+  var base = p.split("/").pop();
+  if (_LOCK.test(p) || /\.lock$/.test(base)) return "config";
+  if (_TESTSEG.test(p) || /^test[_-]/.test(base) || /_test\.|\.test\.|\.spec\./.test(base)) return "test";
+  if (_CERT.test(base)) return "cert";
+  if (_SRC.test(base)) return "source";
+  if (_DOC.test(base)) return "doc";
+  if (_CFG.test(base)) return "config";
+  return "data";
+}
+export function relevanceOf(f) {
+  if (f.relevance) return f.relevance;
+  var rel = classifyPath(f.location || "");
+  return rel !== "test" && /^(SSH|TLS): /.test(f.detail || "") ? "settings" : rel;
+}
+
+export function normalize(result, attestation, migration) {
+  // a file is untrusted input: findings that are not a list, or items that are not objects, are skipped
+  var findings = (result && Array.isArray(result.findings) ? result.findings : []).filter(function (f) {
+    return f !== null && typeof f === "object" && typeof f.category === "string";
+  });
+  var groups = {}; // key -> asset
+  findings.forEach(function (f) {
+    var cat = f.category;
+    var isDep = cat === "quantum-dependency";
+    var name = isDep ? String(f.detail).split(" (")[0].trim() : algoName(f.detail);
+    var key = cat + "::" + name;
+    if (!groups[key]) {
+      var fam = isDep ? "Dependency" : familyOf(name);
+      groups[key] = {
+        id: key.replace(/[^a-z0-9]+/gi, "-").toLowerCase(),
+        name: name, family: fam, category: cat, risk: RISK[cat] || RISK["quantum-weakened"],
+        target: targetFor(fam, cat), ecosystem: f.ecosystem || "",
+        sampleDetail: f.detail, confidence: "high", occurrences: [], modules: {},
+        exposureYears: null, exposureRole: "unknown",
+      };
+    }
+    var g = groups[key];
+    // exposure score (asc computes it: scan year + data lifetime + migration time - horizon)
+    if (f.exposure && typeof f.exposure.exposure_years === "number" &&
+        (g.exposureYears === null || f.exposure.exposure_years > g.exposureYears)) {
+      g.exposureYears = f.exposure.exposure_years; g.exposureRole = String(f.exposure.role || "unknown");
+    }
+    var mod = moduleOf(f.location);
+    var rel = relevanceOf(f);
+    g.occurrences.push({
+      location: f.location, module: mod, confidence: f.confidence || "high", relevance: rel,
+      severity: f.severity || null, ecosystem: f.ecosystem || null, packId: f.pack_id || null,
+      baselineStatus: f.baseline_status || null, target: f.target || null,
+      exposureYears: f.exposure && typeof f.exposure.exposure_years === "number" ? f.exposure.exposure_years : null,
+      exposureRole: f.exposure ? String(f.exposure.role || "") : null,
+    });
+    g.modules[mod] = true;
+    if (f.confidence === "low") g.confidence = "low";
+  });
+
+  var assets = Object.keys(groups).map(function (k) {
+    var g = groups[k];
+    g.count = g.occurrences.length;
+    g.acount = g.occurrences.filter(function (o) { return ACTIONABLE[o.relevance]; }).length;
+    // actionable (source/cert) occurrences first so the table shows a live file:line by default
+    g.occurrences.sort(function (a, b) { return (ACTIONABLE[a.relevance] ? 0 : 1) - (ACTIONABLE[b.relevance] ? 0 : 1); });
+    g.moduleList = Object.keys(g.modules).sort();
+    return g;
+  });
+
+  var modSet = {};
+  assets.forEach(function (a) { a.moduleList.forEach(function (m) { modSet[m] = true; }); });
+
+  var by = function (key) { return assets.filter(function (a) { return a.risk.key === key; }); };
+  var vuln = by("shor"), weak = by("grover"), safe = by("safe"), dep = by("dep");
+  var migBase = vuln.length + weak.length + safe.length;
+  var transitionPct = migBase ? Math.round((safe.length / migBase) * 100) : 0;
+  var actionable = assets.reduce(function (n, a) { return n + a.acount; }, 0);
+  var cov = coverageOf(result, attestation);
+
+  return {
+    assets: assets,
+    vuln: vuln, weak: weak, safe: safe, dep: dep,
+    modules: ["ALL"].concat(Object.keys(modSet).sort()),
+    counts: {
+      shor: vuln.length, grover: weak.length, safe: safe.length, dep: dep.length,
+      findings: findings.length,
+    },
+    findingsTotal: findings.length,
+    findingsActionable: actionable,
+    transitionPct: transitionPct,
+    meta: {
+      tool: (result && result.tool) || "asclepius",
+      version: (result && result.version) || "",
+      pack: (result && result.pack) || "",
+      targets: (result && result.targets_scanned) || [],
+      clean: result ? !!result.clean : true,
+      indicators: result ? result.indicators_found : 0,
+    },
+    attestation: attestation || null,
+    result: result || null,
+    migration: migration || null,
+    cross: null,
+    coverage: cov.block, coverageSource: cov.source, scopeStated: cov.block !== null,
+  };
+}
+
+// Exposure order: most exposed first; an asset with no score (weakened) after the scored ones.
+const ROLE_RANK = { "key-establishment": 0, "unknown": 1, "signature": 2 };
+export function exposureOrder(assets) {
+  return assets.slice().sort(function (a, b) {
+    if ((a.exposureYears === null) !== (b.exposureYears === null)) return a.exposureYears === null ? 1 : -1;
+    if (a.exposureYears !== b.exposureYears) return (b.exposureYears || 0) - (a.exposureYears || 0);
+    var r = (ROLE_RANK[a.exposureRole] || 0) - (ROLE_RANK[b.exposureRole] || 0);
+    if (r) return r;
+    var la = firstLocation(a), lb = firstLocation(b);
+    return la < lb ? -1 : la > lb ? 1 : 0;
+  });
+}
+function firstLocation(a) { return (a.occurrences && a.occurrences[0] && String(a.occurrences[0].location)) || ""; }
+
+// ---- what the scan covered, and what blocks a readiness claim ----
+// The coverage block of the signed attestation wins; else the block of the scan result. A result of an
+// earlier version has `scope` instead: its scope is not stated, and the page shows no typed-in list.
+export function coverageOf(result, attestation) {
+  if (attestation && attestation.coverage && typeof attestation.coverage === "object") return { block: attestation.coverage, source: "attestation" };
+  if (result && result.coverage && typeof result.coverage === "object") return { block: result.coverage, source: "results" };
+  return { block: null, source: null };
+}
+
+function num(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
+function sample(v) { return v && Array.isArray(v.sample) ? v.sample.map(String) : []; }
+
+// The parts of a scan that the tool cannot certify. The same rule as the tool: a readiness claim needs
+// none of them (configscan.blocks_readiness, unreadable paths, pq-allow lines).
+export function coverageBlockers(c) {
+  if (!c || typeof c !== "object") return [];
+  var s = c.settings || {}, out = [];
+  var add = function (key, label, count, lines) { if (count > 0) out.push({ key: key, label: label, count: count, sample: lines || [] }); };
+  add("suppressed", "Lines set aside with pq-allow", num(c.suppressed_lines && c.suppressed_lines.count), sample(c.suppressed_lines));
+  add("unclassified", "Algorithm names in settings that the rules do not classify", num(c.unclassified_config_algorithms && c.unclassified_config_algorithms.count), sample(c.unclassified_config_algorithms));
+  add("templated", "Settings values that are templates, not values", num(c.templated_settings && c.templated_settings.count), sample(c.templated_settings));
+  add("unreadable", "Paths that the scan could not read", num(c.unreadable_paths), Array.isArray(c.unreadable_sample) ? c.unreadable_sample.map(String) : []);
+  add("long-lines", "Settings lines skipped because they are too long", num(s.skipped_long_lines));
+  add("unreadable-settings", "Settings files that the scan could not read", num(s.unreadable_files));
+  add("truncated", "Settings scan stopped at its limit", s.truncated === true ? 1 : 0);
+  return out;
+}
+
+// Disclosed limits: not blockers, but a reader must know them.
+export function coverageLimits(c) {
+  if (!c || typeof c !== "object") return [];
+  var out = [];
+  if (num(c.archives_unexamined) > 0) out.push({ key: "archives", label: "Archives whose contents were not examined", value: String(c.archives_unexamined) });
+  if (c.certificate_parser === "not installed") out.push({ key: "certs", label: "Certificate parser", value: "not installed: certificate and key files are read by pattern only" });
+  return out;
+}
+
+// The word of the page. Only the attestation can say "ready". A blocker is "not certified", never clean.
+export function statusOf(m) {
+  var blockers = coverageBlockers(m.coverage), a = m.attestation;
+  if (a) {
+    // the attestation only: results.json can be of another scan
+    if (a.quantum_ready === true) return { word: "ready", source: "attestation", blockers: blockers };
+    var stated = num(a.summary && a.summary.quantum_vulnerable) > 0 ||
+      (Array.isArray(a.findings) && a.findings.some(function (f) { return f && f.category === "quantum-vulnerable"; }));
+    return { word: stated ? "not-ready" : "not-certified", source: "attestation", blockers: blockers };
+  }
+  // a policy ignore list of the daily scan set findings aside: never a clean word over them
+  var stated = m.result && m.result.gating ? m.result.gating.suppressed : 0;
+  var setAside = Number.isInteger(stated) && stated > 0 ? stated : 0;   // a whole number, as the tool writes it
+  if (setAside > 0) blockers = blockers.concat([{ key: "policy", label: "Findings set aside by the ignore list of a policy file", count: setAside, sample: [] }]);
+  if (blockers.length) return { word: "not-certified", source: "results", blockers: blockers };
+  if (m.counts.shor > 0) return { word: "not-ready", source: "results", blockers: blockers };
+  if (!m.scopeStated) return { word: "scope-not-stated", source: "results", blockers: blockers };
+  return { word: "no-finding", source: "results", blockers: blockers };
+}
+
+// Which kind of asclepius output a parsed JSON file is, by its content.
+export function kindOf(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  if (obj.type === "pq-migration-plan") return "migration";
+  if (obj.bomFormat === "CycloneDX") return "cbom";
+  if (obj.type === "pq-readiness-attestation" || obj.signer || obj.subject) return "attestation";
+  if (obj.findings) return "results";
+  return null;
+}
+
+// Minimal reconstruction so loading only an attestation keeps the prior findings.
+export function reconstructResult(model) {
+  var fs = [];
+  model.assets.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      fs.push({ category: a.category, detail: a.sampleDetail, location: o.location, confidence: o.confidence });
+    });
+  });
+  return { tool: model.meta.tool, version: model.meta.version, pack: model.meta.pack, targets_scanned: model.meta.targets, findings: fs, clean: model.meta.clean, indicators_found: model.meta.indicators };
+}

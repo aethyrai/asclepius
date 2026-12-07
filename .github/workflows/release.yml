@@ -1,0 +1,196 @@
+# Release: build distributable artifacts on a version tag and attach them to a
+# GitHub Release, and push the container image. Publishing to PyPI needs a
+# person: the `pypi` job runs only on a manual trigger, behind the protected
+# `pypi` environment.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # keyless signing (Sigstore) for build provenance
+      attestations: write   # store the provenance attestation alongside the release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+
+      # Gate 1: never publish artifacts whose version disagrees with the tag. The version lives in
+      # two places (pyproject + asclepius.__version__, which `asc --version` prints) — both must match.
+      - name: Tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, re, sys, tomllib
+          tag = os.environ["TAG"].removeprefix("v")
+          with open("python/pyproject.toml", "rb") as f:
+              pyproject = tomllib.load(f)["project"]["version"]
+          init = re.search(r'^__version__ = "([^"]+)"', open("python/src/asclepius/__init__.py").read(), re.M)
+          module = init.group(1) if init else None
+          print(f"tag={tag} pyproject={pyproject} __version__={module}")
+          if not (tag == pyproject == module):
+              sys.exit("::error::release tag does not match python/pyproject.toml / asclepius.__version__")
+          PY
+
+      # Gate 2: the full test suite (all extras, locked deps) must pass before anything is built.
+      - name: Test suite
+        working-directory: python
+        run: |
+          uv sync --locked --all-extras
+          uv run pytest -q
+
+      - name: Build wheel + sdist
+        run: |
+          python -m pip install --upgrade build
+          python -m build --outdir dist ./python
+
+      - name: License ships in wheel + sdist
+        run: |
+          python - <<'PY'
+          import glob, sys, tarfile, zipfile
+          whl, = glob.glob("dist/*.whl"); sdist, = glob.glob("dist/*.tar.gz")
+          names = zipfile.ZipFile(whl).namelist()
+          ok_whl = all(any(n.endswith(f".dist-info/licenses/{f}") for n in names) for f in ("LICENSE", "NOTICE"))
+          ok_whl = ok_whl and any(".dist-info/licenses/" in n and n.endswith("/OFL.txt") for n in names)   # atkinson-hyperlegible-OFL: the fonts
+          sd = tarfile.open(sdist).getnames()
+          ok_sd = all(any(n.endswith(f"/{f}") and n.count("/") == 1 for n in sd) for f in ("LICENSE", "NOTICE"))
+          print(f"wheel LICENSE+NOTICE: {ok_whl}  sdist LICENSE+NOTICE: {ok_sd}")
+          sys.exit(0 if ok_whl and ok_sd else "::error::LICENSE or NOTICE missing from wheel or sdist")
+          PY
+
+      - name: Build air-gapped single-file binary
+        run: scripts/build-binary.sh
+
+      - name: Smoke-test the binary (offline, no packs on disk)
+        run: |
+          ./dist/asclepius.pyz --version
+          ./dist/asclepius.pyz list-packs | tee /tmp/packs.txt
+          grep -q pq-readiness /tmp/packs.txt
+          # Signature verification must work from the archive alone (-S -E: host site-packages
+          # off sys.path, so the bundled dilithium-py is what gets used).
+          mkdir -p /tmp/empty-root
+          python -S -E dist/asclepius.pyz pq-scan /tmp/empty-root
+          python -S -E dist/asclepius.pyz keygen --secret-out /tmp/k.sec --public-out /tmp/k.pub
+          python -S -E dist/asclepius.pyz attest /tmp/empty-root --secret /tmp/k.sec -o /tmp/att.json
+          python -S -E dist/asclepius.pyz verify /tmp/att.json --key /tmp/k.pub
+          python -m zipfile -l dist/asclepius.pyz | grep -E 'licenses/(asclepius|pyyaml|dilithium_py)-'
+          python -m zipfile -l dist/asclepius.pyz | grep -q 'licenses/asclepius-NOTICE'
+          python -m zipfile -l dist/asclepius.pyz | grep -q 'licenses/atkinson-hyperlegible-OFL.txt'
+
+      - name: Checksums
+        run: |
+          cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+
+      # Cryptographic, verifiable provenance for the released artifacts (keyless,
+      # Sigstore-backed). Consumers verify with `gh attestation verify <file>`.
+      # Artifact attestations need a public repository (or GitHub Enterprise Cloud). The step
+      # runs only for a public repository, so a private fork can still make a release.
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/asclepius.pyz
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    # a tag PUSH only: a manual run (the PyPI publish) must not repeat this job
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write   # create the GitHub Release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+  # PyPI: a MANUAL trigger only (Actions → release → Run workflow), never a tag.
+  # The `pypi` environment must exist with required reviewers and with trusted
+  # publishing (OIDC) set up for the project name `asclepius-scan`. Without that
+  # environment the job waits or fails; it cannot publish by accident.
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    environment: pypi
+    permissions:
+      id-token: write   # trusted publishing (no API token stored)
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
+      - name: Publish only a version tag that equals the package version
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) ;;
+            *) echo "::error::run this workflow from a version tag (v<version>), not from $GITHUB_REF"; exit 1 ;;
+          esac
+          want="${GITHUB_REF_NAME#v}"
+          ls dist/asclepius_scan-"$want"-*.whl >/dev/null 2>&1 || {
+            echo "::error::the tag $GITHUB_REF_NAME does not match the built package version"; exit 1; }
+      - name: Drop non-Python artifacts before publish
+        run: cd dist && rm -f asclepius.pyz SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+
+  # Container image: ghcr.io/<owner>/asclepius:<version> and :latest, on a version tag.
+  # The image has no build-provenance attestation. The .pyz, the wheel and the sdist have one.
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    # a tag PUSH only: a manual run (the PyPI publish) must not repeat this job
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: tags
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/asclepius"
+          tags="${repo}:${version}"
+          # `latest` only for a release tag (v1.2.3), not for a pre-release (v1.2.3-rc1)
+          case "$version" in *-*) ;; *) tags="${tags},${repo}:latest" ;; esac
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          # with the extras: `asc attest`, `asc verify` and the certificate parser work in the image
+          build-args: |
+            EXTRAS=[verify,certs]
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}

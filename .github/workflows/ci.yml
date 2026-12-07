@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read   # least privilege
+
+# Actions are pinned to full commit SHAs (a security tool should not consume floating
+# tags), and Python dependencies come from the committed uv.lock — `--locked` fails the job if
+# the lock and pyproject disagree. Bump a pin by editing the SHA and its version comment.
+
+jobs:
+  quality:
+    name: lint + types + coverage
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+      # Node runs the JavaScript tests of the dashboard (node --test, no npm package). Minimum 22.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: uv sync --locked --all-extras
+      - name: ruff
+        run: uv run ruff check .
+      - name: mypy
+        run: uv run mypy
+      - name: pytest + coverage gate
+        env:
+          ASCLEPIUS_REQUIRE_NODE: "1"   # the JavaScript tests must run here, never skip
+        run: uv run pytest -q --cov=asclepius --cov-report=term-missing --cov-fail-under=100
+
+  test:
+    name: test py${{ matrix.python }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-extras
+      - run: uv run pytest -q
+
+  native:
+    # The Rust accelerator must return byte-identical findings to the pure-Python engine
+    # (the module must give the same findings as the Python path). tests/test_native_parity.py
+    # is skipped wherever asclepius_core isn't installed, so this job builds the crate and runs it.
+    name: native accelerator parity
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1 (stable)
+        with:
+          toolchain: stable
+      - run: uv sync --locked --all-extras
+      - name: build + install asclepius_core into the project venv
+        run: uv pip install ../asclepius-core
+      - name: parity tests (must not be skipped)
+        run: |
+          uv run pytest -q -rs tests/test_native_parity.py | tee parity.log
+          ! grep -q "SKIPPED" parity.log
+      - name: full suite with the accelerator active
+        run: uv run pytest -q
+
+  bash:
+    name: shell scripts (shellcheck) + pre-commit install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: shellcheck
+        run: shellcheck --severity=warning scripts/*.sh
+      - name: pre-commit hooks install from the repo root (pip install . via the root shim)
+        run: |
+          python3 -m venv /tmp/hookenv
+          /tmp/hookenv/bin/pip install --quiet .
+          /tmp/hookenv/bin/asc --version
+          /tmp/hookenv/bin/asc pq-scan python/src/asclepius/web
+
+  dco:
+    name: sign-off (Developer Certificate of Origin)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Each commit of the pull request has a Signed-off-by line
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            # the sign-off must be that of the commit AUTHOR: a line of another person does not count
+            author=$(git log -1 --format='%an <%ae>' "$commit")
+            if ! git log -1 --format=%B "$commit" | grep -qxF "Signed-off-by: $author"; then
+              # the author name is text from a stranger: keep it out of the workflow command line
+              echo "::error::commit $commit has no Signed-off-by line of its author (use: git commit -s)"
+              printf 'expected line: Signed-off-by: %s\n' "$author"
+              missing=1
+            fi
+          done
+          exit "$missing"

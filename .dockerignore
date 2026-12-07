@@ -1,0 +1,16 @@
+.git
+.github
+dist
+*.pyz
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+python/tests
+docs
+*.md
+# local dev state inside python/ — never ship it into the image build (stale build/ could leak into the wheel)
+python/.venv
+python/build
+python/.coverage

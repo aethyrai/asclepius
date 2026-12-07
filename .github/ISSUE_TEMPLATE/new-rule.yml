@@ -1,0 +1,43 @@
+name: New rule or algorithm name
+description: Propose a detection rule, or a name for the settings table.
+labels: ["rule"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What must the rule find?
+      description: Name the library, the format or the setting, and the algorithm.
+    validations:
+      required: true
+  - type: textarea
+    id: positive
+    attributes:
+      label: Lines that must match
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: negative
+    attributes:
+      label: Lines that must not match
+      description: Include one sentence of prose that names the algorithm.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      options:
+        - vulnerable (RSA, elliptic curve, Diffie-Hellman, DSA)
+        - weakened (MD5, 3DES, AES-128)
+        - safe (post-quantum or hybrid)
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: The document that shows what the name or the call means.
+    validations:
+      required: true

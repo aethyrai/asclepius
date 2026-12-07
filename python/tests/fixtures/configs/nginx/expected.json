@@ -1,0 +1,8 @@
+[["quantum-weakened", "TLS: TLSv1.1 in ssl_protocols", "nginx.conf:5"],
+ ["quantum-vulnerable", "TLS: ECDHE-ECDSA-AES256-GCM-SHA384 in ssl_ciphers", "nginx.conf:6"],
+ ["quantum-vulnerable", "TLS: DHE-RSA-AES256-GCM-SHA384 in ssl_ciphers", "nginx.conf:6"],
+ ["quantum-vulnerable", "TLS: AES256-SHA in ssl_ciphers", "nginx.conf:6"],
+ ["quantum-safe", "TLS: X25519MLKEM768 in ssl_ecdh_curve", "nginx.conf:7"],
+ ["quantum-vulnerable", "TLS: X25519 in ssl_ecdh_curve", "nginx.conf:7"],
+ ["quantum-vulnerable", "TLS: secp384r1 in ssl_ecdh_curve", "nginx.conf:7"],
+ ["quantum-vulnerable", "TLS: HIGH (selector: expands to classical key exchange) in ssl_ciphers", "nginx.conf:6"]]

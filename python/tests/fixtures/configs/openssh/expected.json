@@ -1,0 +1,10 @@
+[["quantum-safe", "SSH: mlkem768x25519-sha256 in KexAlgorithms", "sshd_config:3"],
+ ["quantum-safe", "SSH: sntrup761x25519-sha512@openssh.com in KexAlgorithms", "sshd_config:3"],
+ ["quantum-vulnerable", "SSH: curve25519-sha256 in KexAlgorithms", "sshd_config:3"],
+ ["quantum-vulnerable", "SSH: ecdh-sha2-nistp256 in KexAlgorithms", "sshd_config:3"],
+ ["quantum-vulnerable", "SSH: ssh-ed25519 in HostKeyAlgorithms", "sshd_config:4"],
+ ["quantum-vulnerable", "SSH: rsa-sha2-512 in HostKeyAlgorithms", "sshd_config:4"],
+ ["quantum-weakened", "SSH: aes128-ctr in Ciphers", "sshd_config:5"],
+ ["quantum-weakened", "SSH: hmac-sha1 in MACs", "sshd_config:6"],
+ ["quantum-vulnerable", "SSH: ssh-rsa in PubkeyAcceptedAlgorithms", "sshd_config:7"],
+ ["quantum-vulnerable", "SSH: ssh-dss in PubkeyAcceptedKeyTypes", "50-hardening.conf:2"]]

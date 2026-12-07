@@ -1,0 +1,6 @@
+[["quantum-weakened", "TLS: TLSv1.1 in MinProtocol", "openssl.cnf:4"],
+ ["quantum-vulnerable", "TLS: kRSA in CipherString", "openssl.cnf:5"],
+ ["quantum-safe", "TLS: X25519MLKEM768 in Groups", "openssl.cnf:7"],
+ ["quantum-vulnerable", "TLS: X25519 in Groups", "openssl.cnf:7"],
+ ["quantum-vulnerable", "TLS: ffdhe3072 in Groups", "openssl.cnf:7"],
+ ["quantum-vulnerable", "TLS: DEFAULT (selector: expands to classical key exchange) in CipherString", "openssl.cnf:5"]]

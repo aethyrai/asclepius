@@ -1,0 +1,25 @@
+name: Question
+description: Ask how to use the tool. Read the README first.
+labels: ["question"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `asc --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      description: The command, and what you got. Remove all secrets and all real keys.
+      render: text
+    validations:
+      required: true

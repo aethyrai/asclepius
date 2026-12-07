@@ -1,0 +1,6 @@
+[["quantum-vulnerable", "TLS: ECDHE-RSA-AES128-GCM-SHA256 in ssl-default-bind-ciphers", "haproxy.cfg:3"],
+ ["quantum-vulnerable", "TLS: DES-CBC3-SHA in ssl-default-bind-ciphers", "haproxy.cfg:3"],
+ ["quantum-weakened", "TLS: TLSv1.0 in ssl-min-ver", "haproxy.cfg:5"],
+ ["quantum-vulnerable", "TLS: DHE-RSA-AES256-SHA in ssl-default-server-ciphers", "haproxy.cfg:6"],
+ ["quantum-safe", "TLS: X25519MLKEM768 in curves", "haproxy.cfg:8"],
+ ["quantum-vulnerable", "TLS: P-256 in curves", "haproxy.cfg:8"]]

@@ -1,0 +1,5 @@
+[["quantum-weakened", "TLS: all (includes TLSv1 and TLSv1.1) in SSLProtocol", "ssl.conf:4"],
+ ["quantum-vulnerable", "TLS: ECDHE in SSLCipherSuite", "ssl.conf:5"],
+ ["quantum-vulnerable", "TLS: kRSA in SSLCipherSuite", "ssl.conf:5"],
+ ["quantum-safe", "TLS: X25519MLKEM768 in SSLOpenSSLConfCmd Curves", "ssl.conf:6"],
+ ["quantum-vulnerable", "TLS: prime256v1 in SSLOpenSSLConfCmd Curves", "ssl.conf:6"]]

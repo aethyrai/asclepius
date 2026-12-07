@@ -1,0 +1,46 @@
+# Build shim for the pre-commit hooks ONLY (.pre-commit-hooks.yaml). pre-commit installs a
+# `language: python` hook with `pip install .` at the REPO ROOT, but the real project lives in
+# python/ — so this file builds the same package from python/src. It is not the development
+# project: work in python/ (python/pyproject.toml is the source of truth).
+# tests/test_precommit_shim.py fails if the metadata below drifts from python/pyproject.toml.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asclepius-scan"
+version = "0.2.0"
+description = "Offline post-quantum readiness scanner (CBOM + ML-DSA-signed attestation)"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "python/src/asclepius/web/OFL.txt"]   # OFL.txt: the bundled fonts
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = ["PyYAML>=6,<7"]
+
+[project.scripts]
+asc = "asclepius.cli:main"
+asclepius = "asclepius.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "python/src" }
+
+[tool.setuptools.packages.find]
+where = ["python/src"]
+
+[tool.setuptools.package-data]
+asclepius = [
+    "data/pack.schema.json",
+    "data/packs/*.yaml",
+    "web/*.html",
+    "web/*.js",
+    "web/*.json",
+    "web/*.css",
+    "web/*.woff2",
+    "web/*.txt",
+]

@@ -1,0 +1,42 @@
+# TEMPLATE — copy this file, rename it, and write your own rules.
+#
+# A rule pack is DATA. The scan engine reads it; nothing in it runs.
+# Check your pack:   asc validate my-rules.yaml
+# Use your pack:     asc pq-scan . --pack ./my-rules.yaml
+# Demand a signature for it:
+#   asc keygen --secret-out k.sec --public-out k.pub
+#   asc sign my-rules.yaml --secret k.sec
+#   asc pq-scan . --pack ./my-rules.yaml --require-signature --key k.pub
+#
+# This file is not a pack itself: `asc list-packs` does not list it.
+id: my-rules                 # lowercase letters, digits and hyphens
+name: My crypto rules
+description: One sentence that says what these rules find.
+published: "2026-01-01"
+references:
+  - https://example.org/the-document-that-justifies-these-rules
+
+crypto_indicators:
+  - id: example-rsa-wrapper
+    name: Internal RSA wrapper (Shor-breakable)
+    status: vulnerable        # vulnerable | weakened | safe
+    advice: "replace with the ML-KEM / ML-DSA wrapper"
+    # file_globs: ["*.py"]    # optional: only these file names
+    patterns:
+      # Regular expressions, matched one line at a time, case-insensitive.
+      # Rules for a pattern:
+      # - Give it CONTEXT (a call, an assignment). A bare word such as "RSA" also matches prose.
+      # - No quantifier on a group that has a quantifier or an alternation: (a+)+ and (a|b)* are
+      #   rejected by the ReDoS guard, and `asc validate` reports the rule.
+      # - Prefer patterns that the Rust regex engine can compile (no lookaround, no backreference).
+      - 'legacy_crypto\.rsa_encrypt\('
+
+# Declared dependencies that bring classical cryptography (matched against manifests).
+crypto_dependencies:
+  - {name: example-crypto-lib, ecosystem: pypi, algorithms: [RSA, ECDSA], note: "why it matters"}
+
+# Algorithm NAMES in SSH and TLS settings files. Statuses: vulnerable, weakened, safe, selector, neutral.
+# A name that no list matches is reported as unclassified, and it blocks a readiness claim.
+config_algorithms:
+  ssh:
+    vulnerable: ["example-classical-kex@example.org"]

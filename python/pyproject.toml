@@ -1,0 +1,87 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asclepius-scan"
+version = "0.2.0"
+description = "Offline post-quantum readiness scanner (CBOM + ML-DSA-signed attestation)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+# PEP 639: an SPDX expression and explicit license files (needs setuptools 77). `LICENSE` and `NOTICE`
+# in this directory are symlinks to the repository root. They go into the wheel's
+# dist-info/licenses/ and into the sdist; release.yml asserts them. OFL.txt is the licence of the
+# two bundled dashboard fonts.
+license-files = ["LICENSE", "NOTICE", "src/asclepius/web/OFL.txt"]   # OFL.txt: the bundled fonts
+authors = [{ name = "Aethyr Research" }]
+keywords = ["security", "post-quantum", "pqc", "cbom", "cryptography", "scanner", "air-gapped"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+# Minimal required surface — a single, pinned runtime dependency (we are a security tool).
+dependencies = ["PyYAML>=6,<7"]
+
+[project.optional-dependencies]
+# Richer schema validation; without it, packs are still structurally validated.
+schema = ["jsonschema>=4,<5"]
+# Post-quantum (ML-DSA / FIPS 204) pack signature verification (pure-Python, air-gap friendly).
+verify = ["dilithium-py>=1.0"]
+# Certificate/key parsing for `asc pq-scan` (X.509 algorithm + key size).
+certs = ["cryptography>=42"]
+dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.6", "mypy>=1.8", "jsonschema>=4,<5",
+       "dilithium-py>=1.0", "cryptography>=42"]
+
+[project.scripts]
+asc = "asclepius.cli:main"
+asclepius = "asclepius.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/aethyrai/asclepius"
+Issues = "https://github.com/aethyrai/asclepius/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+asclepius = [
+    "data/pack.schema.json",
+    "data/packs/*.yaml",
+    "web/*.html",              # offline PQ-readiness dashboard (asc dashboard)
+    "web/*.js",
+    "web/*.json",
+    "web/*.css",
+    "web/*.woff2",
+    "web/*.txt",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# coverage is enforced in CI (one OS), not on every local/Windows run — see .github/workflows/ci.yml
+
+[tool.ruff]
+extend-exclude = ["tests/fixtures"]  # scan targets for the demo dataset, not our code
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+# Domain-inherent for a read-only scanner: it references /tmp IOC paths (S108) and
+# deliberately skips unreadable/unparseable inputs without logging (S110/S112).
+ignore = ["S108", "S110", "S112"]
+
+[tool.ruff.lint.per-file-ignores]
+# tests: asserts, subprocess-with-literal-args, deliberately-weak test keys, non-crypto PRNG for
+# fuzz/property inputs (S311), and compact multi-statement setup lines (E702) are all expected.
+"tests/*" = ["S101", "S603", "S607", "S505", "S311", "E702"]
+
+[tool.mypy]
+ignore_missing_imports = true
+files = ["src/asclepius"]

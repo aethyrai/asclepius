@@ -1,0 +1,39 @@
+/* The palette of the dashboard. Validated for contrast (WCAG 2) and colour-vision separation
+   (OKLab, deutan/protan/tritan) on --base and --panel: see the design, section 6.1.
+   Every colour of the page comes from this file. Risk is never shown by colour alone. */
+:root {
+  --base: #0F1B20;
+  --panel: #172830;
+  --line: #24404A;
+  --text: #E3ECE9;
+  --text-2: #9DB3B0;
+  --accent: #9ED6C6;
+  --shor: #DD4F6E;
+  --shor-text: #EE7A90;
+  --grover: #C0952C;
+  --safe: #4FA3D6;
+  --dep: #7C939A;
+
+  /* derived surfaces and tints: mixes of the tokens above, no new hue */
+  --panel-2: color-mix(in oklab, var(--panel) 60%, var(--base));
+  --raised: color-mix(in oklab, var(--panel) 80%, var(--line));
+  --line-soft: color-mix(in oklab, var(--line) 55%, var(--panel));
+  --dim: color-mix(in oklab, var(--text-2) 70%, var(--base));
+  --accent-bg: color-mix(in oklab, var(--accent) 12%, var(--panel));
+  --accent-line: color-mix(in oklab, var(--accent) 40%, var(--line));
+  --shor-bg: color-mix(in oklab, var(--shor) 14%, var(--base));
+  --shor-line: color-mix(in oklab, var(--shor) 45%, var(--line));
+  --grover-bg: color-mix(in oklab, var(--grover) 14%, var(--base));
+  --grover-line: color-mix(in oklab, var(--grover) 45%, var(--line));
+  --safe-bg: color-mix(in oklab, var(--safe) 14%, var(--base));
+  --safe-line: color-mix(in oklab, var(--safe) 45%, var(--line));
+  --dep-bg: color-mix(in oklab, var(--dep) 12%, var(--base));
+  --scrim: color-mix(in oklab, var(--base) 78%, transparent);
+
+  /* type: Atkinson Hyperlegible Next for text, Atkinson Hyperlegible Mono for paths, hashes and
+     commands (both bundled, fonts.css). A scale of 12 / 13 / 15 / 18 / 24 / 32 / 44 px. */
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 12px; --fs-s: 13px; --fs-m: 15px; --fs-l: 18px; --fs-xl: 24px; --fs-2xl: 32px; --fs-3xl: 44px;
+  --radius: 6px;
+}

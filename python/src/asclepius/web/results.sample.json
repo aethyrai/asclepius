@@ -1,0 +1,291 @@
+{
+  "tool": "asclepius",
+  "version": "0.2.0",
+  "pack": "pq-readiness",
+  "targets_scanned": [
+    "codebase"
+  ],
+  "indicators_found": 4,
+  "clean": false,
+  "findings": [
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "location": "device-identity/attest.go:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "location": "device-identity/attest.go:4",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "location": "firmware-signing/ota.py:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "location": "legacy-vpn/tunnel.c:1",
+      "pack_id": "pq-readiness",
+      "confidence": "low",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "location": "legacy-vpn/tunnel.c:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "location": "pqc-migrated/backup.rs:1",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "location": "pqc-migrated/backup.rs:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-safe",
+      "detail": "ML-KEM / Kyber (post-quantum KEM, FIPS 203) \u2014 post-quantum key encapsulation \u2014 already migration-ready",
+      "location": "pqc-migrated/kex.py:1",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-safe",
+      "detail": "ML-DSA / Dilithium (post-quantum signatures, FIPS 204) \u2014 post-quantum signatures \u2014 already migration-ready",
+      "location": "pqc-migrated/kex.py:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "location": "telemetry/atrest.py:2",
+      "pack_id": "pq-readiness",
+      "confidence": "low",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
+      "location": "tls-ingress/terminator.py:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-dependency",
+      "detail": "paramiko (pypi) provides RSA, ECDSA \u2014 SSH client/server; classical host/user keys",
+      "location": "tls-ingress/requirements.txt",
+      "ecosystem": "pypi",
+      "pack_id": "pq-readiness",
+      "relevance": "doc",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "info",
+      "category": "quantum-dependency",
+      "detail": "cryptography (pypi) provides RSA, ECDSA, ECDH, DH, DSA \u2014 general-purpose classical asymmetric primitives",
+      "location": "tls-ingress/requirements.txt",
+      "ecosystem": "pypi",
+      "pack_id": "pq-readiness",
+      "relevance": "doc",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    }
+  ],
+  "coverage": {
+    "excluded_dirs": [
+      ".angular",
+      ".cargo",
+      ".git",
+      ".gradle",
+      ".hg",
+      ".mypy_cache",
+      ".next",
+      ".nuxt",
+      ".nyc_output",
+      ".output",
+      ".parcel-cache",
+      ".pytest_cache",
+      ".ruff_cache",
+      ".svelte-kit",
+      ".svn",
+      ".terraform",
+      ".tox",
+      ".turbo",
+      ".venv",
+      "Pods",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "node_modules",
+      "out",
+      "site-packages",
+      "target",
+      "vendor",
+      "venv"
+    ],
+    "excluded_dir_markers": [
+      "pyvenv.cfg",
+      "CMakeCache.txt"
+    ],
+    "max_depth": 12,
+    "scans": [
+      "source patterns",
+      "certificates/keys",
+      "SSH/TLS settings",
+      "declared dependencies"
+    ],
+    "own_reports_skipped": {
+      "count": 0,
+      "sample": []
+    },
+    "suppressed_lines": {
+      "count": 0,
+      "sample": []
+    },
+    "certificate_parser": "cryptography 49.0.0",
+    "settings": {
+      "scanned": true,
+      "files_read": 0,
+      "skipped_long_lines": 0,
+      "unreadable_files": 0,
+      "truncated": false,
+      "templated": 0
+    },
+    "templated_settings": {
+      "count": 0,
+      "sample": []
+    },
+    "unclassified_config_algorithms": {
+      "count": 0,
+      "sample": [],
+      "where": {}
+    },
+    "settings_note": "a settings directive that is ABSENT gives no finding: the defaults of the server are not known to a file scan",
+    "excluded_classes": [
+      "archive contents",
+      "compiled binaries",
+      "excluded directories",
+      "paths deeper than max_depth",
+      "unreadable paths",
+      "dynamic or FFI crypto use"
+    ],
+    "archives_unexamined": 0,
+    "unreadable_paths": 0,
+    "unreadable_sample": [],
+    "note": "readiness covers source UNDER the path only; excluded dirs and archives (.whl/.jar/.tar) are NOT examined \u2014 vendored crypto there is not reflected"
+  },
+  "unreadable": [],
+  "unreadable_truncated": false,
+  "risk_inputs": {
+    "formula": "exposure_years = scan_year + data_lifetime_years + migration_years - horizon(role)",
+    "scan_year": 2026,
+    "data_lifetime_years": 10,
+    "migration_years": 5,
+    "horizon": {
+      "key_establishment": 2030,
+      "signature": 2031
+    },
+    "overrides": [],
+    "inputs_from": "tool defaults",
+    "horizon_source": "docs/standards: OMB M-26-15 Phases 3 and 4; NIST IR 8547 page 13 (key establishment by December 31, 2030; digital signatures by December 31, 2031)",
+    "policy_file": null,
+    "policy_sha256": null,
+    "meaning": "years past the federal migration deadline: the number of years by which the data lifetime plus the migration time pass the deadline for the role. Key establishment: recorded traffic can be decrypted later, so this is the harvest-now-decrypt-later window. Signature: a recorded signature cannot be decrypted later; here data_lifetime_years is the time for which the signature must stay trustworthy. The deadline is not a date for a quantum computer.",
+    "gates": false
+  },
+  "pack_file": "asclepius/data/packs/pq-readiness.yaml",
+  "pack_sha256": "sha256:33955aae40a757107c3f31a906a5bf4d81ba679f65ea393adad5ba9b7a53d0b9",
+  "ast_scan": false
+}

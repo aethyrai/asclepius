@@ -1,0 +1,4 @@
+# Exact versions bundled into dist/asclepius.pyz by scripts/build-binary.sh, so the air-gapped
+# binary is reproducible from the lockfile. Must match python/uv.lock (tests/test_binary.py checks).
+PyYAML==6.0.3
+dilithium-py==1.4.0

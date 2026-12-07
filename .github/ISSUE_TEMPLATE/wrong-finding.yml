@@ -1,0 +1,33 @@
+name: Wrong finding
+description: The tool reported something that is not a use of the algorithm.
+labels: ["false-positive"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `asc --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The smallest input that shows the problem
+      description: One file with a few lines. Remove all secrets and all real keys.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the tool reported
+      description: The finding line, with its confidence.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Why this is not a finding
+    validations:
+      required: true

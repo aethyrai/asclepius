@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Rust (asclepius-core native accelerator) — build output + compiled extensions, never committed
+target/
+**/target/
+*.so
+*.rlib
+*.pyd
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local scan output
+*.asc.json
+
+# Signing SECRET keys must NEVER be committed (no key ships with the tool). Covers secrets, atomic-write temp artifacts, and
+# the key-storage / rotation-archive dirs — even if --secret is (wrongly) pointed inside the repo.
+*.sec
+*.sec.tmp
+*.secret
+asclepius-*.key
+*.pub.tmp
+maintainer/
+**/maintainer/
+**/.asclepius/
+**/archive/*.sec

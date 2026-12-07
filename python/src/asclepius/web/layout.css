@@ -1,0 +1,61 @@
+/* The frame: page, side menu, header, banner, scroll area. Colours from tokens.css. */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--base); }
+body {
+  color: var(--text); font-family: var(--sans); font-size: var(--fs-m); line-height: 1.5;
+  height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent); color: var(--base); }
+*::-webkit-scrollbar { width: 11px; height: 11px; }
+*::-webkit-scrollbar-thumb { background: var(--line); border: 3px solid var(--base); border-radius: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Shown only when the modules cannot run (the page was opened from a file). app.js removes it. */
+#file-notice { margin: 48px auto; max-width: 60ch; padding: 0 24px; color: var(--text); font-size: var(--fs-l); }
+#file-notice code { font-family: var(--mono); color: var(--accent); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+
+.app { display: flex; flex-direction: column; height: 100vh; width: 100vw; position: relative; }
+.main { flex: 1; overflow-y: auto; overflow-x: hidden; min-width: 0; position: relative; }
+
+/* top bar: brand, tabs, actions */
+header.top { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--panel-2); flex-wrap: wrap; }
+.brand { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.mark { width: 34px; height: 34px; flex: none; border: 1.5px solid var(--accent); border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; }
+.mark i { width: 1.5px; height: 18px; background: var(--accent); display: block; }
+.mark s { position: absolute; top: 6px; width: 9px; height: 9px; border: 1.5px solid var(--accent); border-radius: 50% 50% 50% 0; transform: rotate(45deg); }
+.mark-small { width: 30px; height: 30px; }
+.mark-small i { height: 14px; }
+.mark-small s { top: 5px; width: 7px; height: 7px; }
+.brand-name { font-size: var(--fs-l); font-weight: 700; line-height: 1.1; }
+.brand-sub { font-size: var(--fs-xs); color: var(--text-2); max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { display: flex; gap: 4px; margin-left: 12px; }
+.tab { background: transparent; border: none; border-radius: 4px; padding: 8px 14px; min-height: 40px; cursor: pointer; color: var(--text-2); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; position: relative; }
+.tab:hover { color: var(--text); background: var(--raised); }
+.tab.on { color: var(--text); background: var(--accent-bg); }
+.tab.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--accent); }
+.tab-count { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); }
+
+/* banner */
+.banner { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 24px; border-bottom: 1px solid var(--accent-line); background: var(--accent-bg); }
+.banner-title { font-weight: 700; font-size: var(--fs-s); }
+.banner-text { font-size: var(--fs-s); color: var(--text-2); }
+
+.foot { padding: 16px 36px 28px; font-size: var(--fs-xs); color: var(--dim); }
+
+/* page */
+.page { padding: 32px 36px 56px; max-width: 1440px; }
+.page-head { margin-bottom: 24px; }
+.h-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.01em; line-height: 1.15; margin: 0; }
+.h-sub { font-size: var(--fs-m); color: var(--text-2); margin: 10px 0 0; max-width: 68ch; line-height: 1.55; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+h1[tabindex="-1"]:focus { outline: none; }
+
+/* The width rules are at the end of components.css: the last sheet, so that no base rule after
+   them wins at every width. */

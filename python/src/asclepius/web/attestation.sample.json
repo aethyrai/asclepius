@@ -1,0 +1,332 @@
+{
+  "cbom": {
+    "file": "attestation.cbom.json",
+    "sha256": "sha256:f67e392bb8e7f4f35a7ea54bfad15cb8b3ce6c461340d39148fe5d2bba4e4700"
+  },
+  "controls": [
+    {
+      "control": "3.A",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), section 3.A, main body page 2 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Action One: prioritized migration of cryptographic systems",
+      "title": "Action One: prioritized migration of cryptographic systems"
+    },
+    {
+      "control": "3.B",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), section 3.B, main body page 2 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Action Two: PQC Migration Plan",
+      "title": "Action Two: PQC Migration Plan"
+    },
+    {
+      "control": "3.C.2",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), section 3.C.2, main body page 3 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Risk-Based Prioritization",
+      "title": "Risk-Based Prioritization"
+    },
+    {
+      "control": "3.C.5",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), section 3.C.5, main body page 4 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Making Use of Automation",
+      "title": "Making Use of Automation"
+    },
+    {
+      "control": "Appendix A.2",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), Appendix A, section 2, page 2 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Quantum-Vulnerable Algorithms",
+      "title": "Quantum-Vulnerable Algorithms"
+    },
+    {
+      "control": "Appendix A.4",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), Appendix A, section 4, page 3 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "The Role of TLS 1.3 in PQC Migration",
+      "title": "The Role of TLS 1.3 in PQC Migration"
+    },
+    {
+      "control": "Appendix A.6",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), Appendix A, section 6, page 4 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Leveraging Automation for Discovery and Enforcement",
+      "title": "Leveraging Automation for Discovery and Enforcement"
+    },
+    {
+      "control": "Appendix B.2",
+      "framework": "OMB M-26-15",
+      "revision": "2026-06-24",
+      "source": "OMB Memorandum M-26-15 (June 24, 2026), Appendix B, section 2, page 1 \u2014 docs/standards/omb-m-26-15.md",
+      "statement": "Agency Migration Plan Requirements",
+      "title": "Agency Migration Plan Requirements"
+    }
+  ],
+  "controls_note": "A cryptographic inventory is EVIDENCE for these controls. It is not an assessment of a control, and it does not show that the system satisfies one.",
+  "coverage": {
+    "archives_unexamined": 0,
+    "certificate_parser": "cryptography 49.0.0",
+    "excluded_classes": [
+      "archive contents",
+      "compiled binaries",
+      "excluded directories",
+      "paths deeper than max_depth",
+      "unreadable paths",
+      "dynamic or FFI crypto use"
+    ],
+    "excluded_dir_markers": [
+      "pyvenv.cfg",
+      "CMakeCache.txt"
+    ],
+    "excluded_dirs": [
+      ".angular",
+      ".cargo",
+      ".git",
+      ".gradle",
+      ".hg",
+      ".mypy_cache",
+      ".next",
+      ".nuxt",
+      ".nyc_output",
+      ".output",
+      ".parcel-cache",
+      ".pytest_cache",
+      ".ruff_cache",
+      ".svelte-kit",
+      ".svn",
+      ".terraform",
+      ".tox",
+      ".turbo",
+      ".venv",
+      "Pods",
+      "__pycache__",
+      "build",
+      "coverage",
+      "dist",
+      "node_modules",
+      "out",
+      "site-packages",
+      "target",
+      "vendor",
+      "venv"
+    ],
+    "max_depth": 12,
+    "note": "readiness covers source UNDER the path only; excluded dirs and archives (.whl/.jar/.tar) are NOT examined \u2014 vendored crypto there is not reflected",
+    "own_reports_skipped": {
+      "count": 0,
+      "sample": []
+    },
+    "scans": [
+      "source patterns",
+      "certificates/keys",
+      "SSH/TLS settings",
+      "declared dependencies"
+    ],
+    "settings": {
+      "files_read": 0,
+      "scanned": true,
+      "skipped_long_lines": 0,
+      "templated": 0,
+      "truncated": false,
+      "unreadable_files": 0
+    },
+    "settings_note": "a settings directive that is ABSENT gives no finding: the defaults of the server are not known to a file scan",
+    "suppressed_lines": {
+      "count": 0,
+      "sample": []
+    },
+    "templated_settings": {
+      "count": 0,
+      "sample": []
+    },
+    "unclassified_config_algorithms": {
+      "count": 0,
+      "sample": [],
+      "where": {}
+    },
+    "unreadable_paths": 0,
+    "unreadable_sample": []
+  },
+  "findings": [
+    {
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "device-identity/attest.go:2"
+    },
+    {
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "device-identity/attest.go:4"
+    },
+    {
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "firmware-signing/ota.py:2"
+    },
+    {
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "legacy-vpn/tunnel.c:1"
+    },
+    {
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "legacy-vpn/tunnel.c:2"
+    },
+    {
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/backup.rs:1"
+    },
+    {
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/backup.rs:2"
+    },
+    {
+      "category": "quantum-safe",
+      "detail": "ML-KEM / Kyber (post-quantum KEM, FIPS 203) \u2014 post-quantum key encapsulation \u2014 already migration-ready",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/kex.py:1"
+    },
+    {
+      "category": "quantum-safe",
+      "detail": "ML-DSA / Dilithium (post-quantum signatures, FIPS 204) \u2014 post-quantum signatures \u2014 already migration-ready",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/kex.py:2"
+    },
+    {
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "telemetry/atrest.py:2"
+    },
+    {
+      "category": "quantum-vulnerable",
+      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "tls-ingress/terminator.py:2"
+    },
+    {
+      "category": "quantum-dependency",
+      "detail": "paramiko (pypi) provides RSA, ECDSA \u2014 SSH client/server; classical host/user keys",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "tls-ingress/requirements.txt"
+    },
+    {
+      "category": "quantum-dependency",
+      "detail": "cryptography (pypi) provides RSA, ECDSA, ECDH, DH, DSA \u2014 general-purpose classical asymmetric primitives",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "tls-ingress/requirements.txt"
+    }
+  ],
+  "framework": "omb-m-26-15",
+  "pack": {
+    "id": "pq-readiness",
+    "published": "2026-12-07",
+    "sha256": "sha256:33955aae40a757107c3f31a906a5bf4d81ba679f65ea393adad5ba9b7a53d0b9"
+  },
+  "plan_sections": [
+    "A system prioritization strategy with risk-based justification",
+    "Timelines and milestones to achieve all three migration phases",
+    "Timelines and milestones for testing and deployment to meet the TLS 1.3 support deadline established by this memorandum",
+    "The methodologies and automated tools used for the cryptographic inventory",
+    "A plan for implementing a cryptographic agile architecture",
+    "A third-party coordination plan",
+    "An estimate of funding and personnel resources required",
+    "A risk management strategy for the migration period",
+    "A section defining governance roles and responsibilities"
+  ],
+  "quantum_ready": false,
+  "readiness_criterion": "no Shor-breakable (RSA/ECC/DH/DSA) cryptography in the scanned scope (see coverage); Grover-weakened/legacy crypto is reported but non-blocking; an unreadable path, an unclassified SSH/TLS settings name, a settings value that a template fills in, an unparsed part of a settings file or a finding that a pq-allow marker sets aside blocks the claim (see coverage.suppressed_lines)",
+  "risk_inputs": {
+    "data_lifetime_years": 10,
+    "formula": "exposure_years = scan_year + data_lifetime_years + migration_years - horizon(role)",
+    "gates": false,
+    "horizon": {
+      "key_establishment": 2030,
+      "signature": 2031
+    },
+    "horizon_source": "docs/standards: OMB M-26-15 Phases 3 and 4; NIST IR 8547 page 13 (key establishment by December 31, 2030; digital signatures by December 31, 2031)",
+    "inputs_from": "tool defaults",
+    "meaning": "years past the federal migration deadline: the number of years by which the data lifetime plus the migration time pass the deadline for the role. Key establishment: recorded traffic can be decrypted later, so this is the harvest-now-decrypt-later window. Signature: a recorded signature cannot be decrypted later; here data_lifetime_years is the time for which the signature must stay trustworthy. The deadline is not a date for a quantum computer.",
+    "migration_years": 5,
+    "overrides": [],
+    "policy_file": null,
+    "policy_sha256": null,
+    "scan_year": 2026
+  },
+  "schema_version": "2",
+  "signer": {
+    "algorithm": "ML-DSA-65",
+    "key_id": "sha256:c9661a8457733be5"
+  },
+  "subject": {
+    "content_digest": "sha256:c1511de6b1ec7c14459236319bee4503845e73cb7ba3dfec8ba5af9d567b66f1",
+    "digest_truncated": false,
+    "files_scanned": 8,
+    "path": "quantum-estate"
+  },
+  "summary": {
+    "quantum_safe": 4,
+    "quantum_vulnerable": 4,
+    "quantum_weakened": 3
+  },
+  "timestamp": "2026-12-07T22:19:58Z",
+  "tool": "asclepius",
+  "type": "pq-readiness-attestation",
+  "version": "0.2.0"
+}

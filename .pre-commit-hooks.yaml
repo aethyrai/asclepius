@@ -1,0 +1,16 @@
+# pre-commit hooks. In a consumer repo's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/aethyrai/asclepius
+#       rev: v0.2.0
+#       hooks:
+#         - id: asclepius-pq-scan        # post-quantum readiness (advisory by default)
+#
+# Hooks scan the repo (roots), not individual staged files, so pass_filenames is false.
+- id: asclepius-pq-scan
+  name: asclepius — post-quantum readiness
+  description: "Inventory quantum-vulnerable cryptography (advisory; add --fail-on-vulnerable to gate)."
+  entry: asc pq-scan .
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -1,0 +1,23 @@
+asclepius
+Copyright 2026 Aethyr Research
+
+This product includes software developed at Aethyr Research.
+
+The offline dashboard bundles two fonts, unchanged, under the SIL Open Font License,
+Version 1.1 (python/src/asclepius/web/OFL.txt). The copyright lines in OFL.txt reserve no font
+name. The files are the publisher's .woff2 files, with no subsetting and no conversion; only the
+file name changed (the source names contain "[wght]"). A test compares each file with the SHA-256
+below (python/tests/test_web_style.py). OFL.txt joins the two upstream OFL.txt files: the
+copyright line of each font, then the licence text, which is the same in both. Its SHA-256 is
+56fadcb6ec7da835b807b8643bcaa16cb823865b2be00c671f949ffce665bb8d.
+
+- Atkinson Hyperlegible Next (font version 2.001, weight axis 200 to 800), Copyright 2020-2024 The Atkinson Hyperlegible Next Project
+  Authors. Source: https://github.com/googlefonts/atkinson-hyperlegible-next, commit
+  7925f50f649b3813257faf2f4c0b381011f434f1 (2025-02-21), file fonts/webfonts/AtkinsonHyperlegibleNext[wght].woff2,
+  shipped as AtkinsonHyperlegibleNext-Variable.woff2, SHA-256
+  abde1ad5cf78b9ac575ef90d991f2e9101eb0b3b6668bde9a00e2e1e27d99afd.
+- Atkinson Hyperlegible Mono (font version 2.001, weight axis 200 to 800), Copyright 2020-2024 The Atkinson Hyperlegible Mono Project
+  Authors. Source: https://github.com/googlefonts/atkinson-hyperlegible-next-mono, commit
+  154d50362016cc3e873eb21d242cd0772384c8f9 (2024-11-20), file fonts/webfonts/AtkinsonHyperlegibleMono[wght].woff2,
+  shipped as AtkinsonHyperlegibleMono-Variable.woff2, SHA-256
+  4cf41c5cacdb2e98311929f3a482e95b2299ca34e6f389e8968a9075e355d58a.

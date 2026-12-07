@@ -1,0 +1,7 @@
+# OpenSSL system settings (test fixture)
+openssl_conf = default_conf
+[system_default_sect]
+MinProtocol = TLSv1.1
+CipherString = DEFAULT@SECLEVEL=1:kRSA
+Ciphersuites = TLS_AES_256_GCM_SHA384
+Groups = ?X25519MLKEM768 / X25519:ffdhe3072
