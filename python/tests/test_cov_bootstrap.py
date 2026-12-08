@@ -161,7 +161,7 @@ def test_extract_carries_no_signature_and_no_trust_key():
         assert not _bootstrap._safe_name(bad)
 
 
-@pytest.mark.skipif(not signing.available(), reason="ML-DSA backend not installed")
+@pytest.mark.skipif(not signing._backend_available(), reason="ML-DSA backend not installed")
 def test_signature_status_fails_closed_from_extracted_binary_data(monkeypatch, tmp_path):
     monkeypatch.delenv("ASCLEPIUS_TRUST_KEY", raising=False)
     monkeypatch.delenv("ASCLEPIUS_PACKS_DIR", raising=False)
