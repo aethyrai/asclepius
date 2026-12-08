@@ -51,10 +51,9 @@ def test_a_statement_names_its_module_inside_the_signed_bytes(statement, real_si
     assert doc["signer"]["module"] == signing.module_block(real_signer)
     assert set(doc["signer"]["module"]) == set(RELEASE_MODULE)
     # the block is in the bytes that the signature covers: a change to it breaks the signature
+    # (a change that differs from a release statement and from a development statement)
     changed = copy.deepcopy(doc)
-    changed["signer"]["module"]["certificate"] = "CMVP #5581"
-    changed["signer"]["module"]["release"] = True
-    changed["signer"]["module"]["build"] = "v1.26.0-cd900eea"
+    changed["signer"]["module"]["program"] = "asclepius-signer 9.9.9"
     path.write_text(json.dumps(changed, indent=2, sort_keys=True))
     assert cli.main(["verify", str(path), "--key", str(public)]) == 1
     assert "INVALID signature" in capsys.readouterr().err

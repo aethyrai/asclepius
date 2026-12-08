@@ -68,25 +68,28 @@ jobs:
           go test -tags devmodule ./...
           GOFIPS140=v1.26.0 go test ./...
           GOFIPS140=v1.26.0 go test -tags devmodule ./...
-      - name: "1. a release build must fail: this Go does not hold the certified archive"
-        # True until a Go release holds lib/fips140/v1.26.0-cd900eea.zip. The change that pins that
-        # release turns this step around: the release build must then pass.
+      - name: 1. the release build, two times, with the same result
+        # The steps of the security policy: the digest of the source archive, the build, and the line
+        # "build GOFIPS140=v1.26.0-cd900eea". Two builds from empty caches must give the same file.
         run: |
-          if sh scripts/build-signer.sh "$RUNNER_TEMP/release" 2> release.err; then
-            echo "::error::a release build passed with a Go that does not hold the certified archive"
-            exit 1
-          fi
-          cat release.err
-          grep -q "v1.26.0-cd900eea.zip" release.err
-          test ! -e "$RUNNER_TEMP/release/asclepius-signer"
-      - name: 2. the development build
-        run: |
-          sh scripts/build-signer.sh --dev signer-out
+          sh scripts/build-signer.sh signer-out
+          sh scripts/build-signer.sh "$RUNNER_TEMP/second"
+          cmp signer-out/asclepius-signer "$RUNNER_TEMP/second/asclepius-signer"
+          go version -m signer-out/asclepius-signer | grep -q "GOFIPS140=v1.26.0-cd900eea$"
           signer-out/asclepius-signer info | tee info.json
-          grep -q '"release":false' info.json
-          grep -q '"certificate":null' info.json
+          grep -q '"release":true' info.json
+          grep -q '"certificate":"CMVP #5581"' info.json
+          grep -q '"module_build":"v1.26.0-cd900eea"' info.json
           grep -q '"ready":true' info.json
           grep -q '"platform":"${{ matrix.platform }}"' info.json
+      - name: 2. the development build is not a release program, and it passes the same direct check
+        run: |
+          sh scripts/build-signer.sh --dev "$RUNNER_TEMP/dev"
+          "$RUNNER_TEMP/dev/asclepius-signer" info | tee dev.json
+          grep -q '"release":false' dev.json
+          grep -q '"certificate":null' dev.json
+          grep -q '"ready":true' dev.json
+          sh scripts/check-signer.sh "$RUNNER_TEMP/dev/asclepius-signer"
       - name: 3. and 4. keygen, sign and verify, and the refusal with FIPS 140-3 mode off
         run: sh scripts/check-signer.sh signer-out/asclepius-signer
       - name: 5. a build of another module version makes no key
@@ -126,6 +129,23 @@ jobs:
           grep -q "cannot keep the secret key private" fat.err
           test "$(ls -A "$RUNNER_TEMP/fat" | wc -l)" -eq 0
           sudo umount "$RUNNER_TEMP/fat"
+      # The Python jobs below run with the release program. The paths for a development build (the
+      # variable ASCLEPIUS_DEV_SIGNER, a development statement) stay tested here, on one platform.
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: matrix.platform == 'linux/amd64'
+        with:
+          python-version: "3.12"
+      - name: the signing tests with the development build
+        if: matrix.platform == 'linux/amd64'
+        working-directory: python
+        env:
+          ASCLEPIUS_REQUIRE_SIGNER: "1"
+        run: |
+          mkdir -p src/asclepius/_bin
+          cp "$RUNNER_TEMP/dev/asclepius-signer" "$RUNNER_TEMP/dev/SIGNER.sha256" src/asclepius/_bin/
+          uv sync --locked --all-extras
+          uv run pytest -q -rs tests/test_signer_exec.py tests/test_signing_client.py tests/test_statement_v3.py tests/test_signer_cross.py
+          rm -r src/asclepius/_bin
       - name: 6. keep the program for the Python jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

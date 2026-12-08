@@ -82,11 +82,15 @@ The Go command unpacks the archive into its module cache and compiles that copy.
 the copy with the archive again. So the script builds from an empty module cache and an empty build
 cache each time. The archive that the script compared is then the source of the module.
 
-The Go release that holds the archive: none on 2026-12-08. Go 1.27.4, the newest release on that
-date, holds `lib/fips140/v1.26.0.zip`. That file has another digest, and a program that is built
-from it carries the line `build GOFIPS140=v1.26.0`. The certified archive is on the Go branch
-`release-branch.go1.27`. asclepius 0.2.0 is released when a Go release holds the certified archive.
-`signer/GO_VERSION` then names that release.
+The Go release that the project builds with is Go 1.27.5, of 2026-12-08. It holds the certified
+archive: `lib/fips140/v1.26.0-cd900eea.zip` is in the archive of that release for linux/amd64, for
+linux/arm64 and for darwin/arm64, and in each of the three downloaded files it has the SHA-256 that
+the policy gives. `signer/GO_VERSION` names the release, and `signer/go-checksums.txt` has the
+checksum of each of the three downloads.
+
+Go 1.27.4 and earlier do not hold the certified archive. Go 1.27.4 holds `lib/fips140/v1.26.0.zip`,
+which has another digest, and a program that is built from it carries the line
+`build GOFIPS140=v1.26.0`. That line is the reason for the development build below.
 
 ## The module builds and the platforms of asclepius
 
