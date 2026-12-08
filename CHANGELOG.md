@@ -32,7 +32,20 @@ The first public release. asclepius has one job: post-quantum readiness.
   data: `migration.json`, `MIGRATION_PLAN.md` and `scaffold/` are three views of it.
 - **Signed evidence.** One signature covers the statement and the inventory.
   Technical: `asc attest` and `asc verify --cbom`, ML-DSA-65 (FIPS 204), attestation `schema_version`
-  "2" with `cbom.sha256`, `pack.sha256` and `coverage`.
+  "3" with `cbom.sha256`, `pack.sha256`, `coverage` and `signer.module`.
+- **A signer on a FIPS 140-3 validated module.** The program `asclepius-signer` makes keys, signs
+  and verifies with the Go Cryptographic Module v1.26.0 (CMVP #5581). It refuses to work unless it is
+  a build of the certified source archive and FIPS 140-3 mode is on. A statement names its module
+  inside the signed bytes, and `asc verify` accepts no other statement.
+  Technical: `signer/`, `scripts/build-signer.sh`, `signing.py`, `_signerexec.py`,
+  `docs/standards/cmvp-5581-go-cryptographic-module.md`. Platforms: linux/amd64, linux/arm64,
+  darwin/arm64. The tool finds the program in two fixed places, compares its SHA-256 with a digest
+  inside the package, and runs the bytes that it hashed.
+- **Changes for a user of an earlier build.** A secret key file of an earlier build has 4,032 bytes:
+  the tool refuses it, and you run `asc keygen` again. A public key and a signature keep their form.
+  A statement of format "1" or "2" is not accepted by `asc verify`. The extra `verify` is removed:
+  no command needs `dilithium-py`. `asc dashboard --build` with a key writes no file when the
+  signature fails.
 - **Control lists from primary documents.** NIST SP 800-53, NIST SP 800-171, CMMC, CNSA 2.0 and OMB
   M-26-15, each with its source.
   Technical: `frameworks.py`, `docs/standards/`.

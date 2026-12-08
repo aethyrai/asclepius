@@ -2,6 +2,7 @@
 in each output, and a SIGNED statement is not "ready" while one exists (maintainer decision)."""
 import json
 
+import fake_signer
 import pytest
 
 from asclepius import cli, configscan, engine, ownreports, packs
@@ -55,7 +56,7 @@ def test_the_daily_scan_honours_the_marker_and_every_output_lists_the_lines(tree
 
 
 def test_a_signed_statement_is_not_ready_while_a_finding_is_set_aside(tree):
-    att = cli._attestation_dict(PACK, str(tree), None, None)
+    att = cli._attestation_dict(PACK, str(tree), None, None, module=fake_signer.MODULE)
     assert att["summary"]["quantum_vulnerable"] == 0 and att["quantum_ready"] is False
     assert att["coverage"]["suppressed_lines"]["count"] == 2
     assert "pq-allow" in att["readiness_criterion"] and "blocks the claim" in att["readiness_criterion"]
@@ -64,13 +65,13 @@ def test_a_signed_statement_is_not_ready_while_a_finding_is_set_aside(tree):
 
 def test_the_same_tree_without_the_marker_reports_the_finding(tmp_path):
     (tmp_path / "k.py").write_text(RSA + "\n")
-    att = cli._attestation_dict(PACK, str(tmp_path), None, None)
+    att = cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     assert att["summary"]["quantum_vulnerable"] == 1 and att["coverage"]["suppressed_lines"]["count"] == 0
 
 
 def test_a_marker_on_a_line_with_no_crypto_does_not_block(tmp_path, capsys):
     (tmp_path / "clean.py").write_text("x = 1  # pq-allow: just a note\n")
-    att = cli._attestation_dict(PACK, str(tmp_path), None, None)
+    att = cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     assert att["quantum_ready"] is True and att["coverage"]["suppressed_lines"] == {"count": 0, "sample": []}
     assert cli.main(["pq-scan", str(tmp_path), "--format", "json"]) == 0
     # the block is always full (issue #28): a count of zero, not an absent key
@@ -102,7 +103,7 @@ def test_dashboard_results_and_migrate_disclose_them(tree, tmp_path, capsys):
 
 def test_evidence_says_when_the_certificate_parser_is_absent(tmp_path, monkeypatch, capsys):
     (tmp_path / "a.txt").write_text("hello\n")
-    att = cli._attestation_dict(PACK, str(tmp_path), None, None)
+    att = cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     assert att["coverage"]["certificate_parser"].startswith("cryptography ")
     import builtins
 
@@ -114,7 +115,7 @@ def test_evidence_says_when_the_certificate_parser_is_absent(tmp_path, monkeypat
         return real(name, *a, **k)
 
     monkeypatch.setattr(builtins, "__import__", no_crypto)
-    att = cli._attestation_dict(PACK, str(tmp_path), None, None)
+    att = cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     assert att["coverage"]["certificate_parser"] == "not installed"
     assert ownreports.report_kind(att) == "attestation"
     assert cli.main(["pq-scan", str(tmp_path), "--format", "json"]) == 0

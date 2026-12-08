@@ -39,7 +39,7 @@ def test_attest_writes_cbom_and_records_its_hash(tmp_path):
     att, pub = _attest(tmp_path, _tree(tmp_path))
     doc = json.loads(att.read_text())
     cbom = att.with_name("attestation.cbom.json")
-    assert doc["schema_version"] == "2"
+    assert doc["schema_version"] == "3"
     assert doc["cbom"] == {"file": "attestation.cbom.json",
                            "sha256": "sha256:" + hashlib.sha256(cbom.read_bytes()).hexdigest()}
     assert json.loads(cbom.read_text())["bomFormat"] == "CycloneDX"
@@ -78,10 +78,14 @@ def _hand_signed(tmp_path, doc, name):
     return f, pub
 
 
-def test_schema_1_attestation_still_verifies_but_not_with_cbom(tmp_path, capsys):
+def test_a_statement_of_an_earlier_format_is_not_accepted(tmp_path, capsys):
+    """A statement of format "1" or "2" names no signing module. Its signature holds, and `asc verify`
+    does not accept it: exit 1, with the reason. With --cbom, the missing CBOM record comes first."""
     old, pub = _hand_signed(tmp_path, json.dumps(
         {"schema_version": "1", "type": "pq-readiness-attestation", "findings": []}), "old.json")
-    assert cli.main(["verify", str(old), "--key", str(pub)]) == 0
+    assert cli.main(["verify", str(old), "--key", str(pub)]) == 1
+    captured = capsys.readouterr()
+    assert "signature: valid" in captured.out and 'the format "1" and names no signing module' in captured.err
     assert cli.main(["verify", str(old), "--key", str(pub), "--cbom", str(old)]) == 1
     assert "records no CBOM" in capsys.readouterr().err
 

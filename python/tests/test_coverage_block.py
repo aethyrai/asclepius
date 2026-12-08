@@ -5,13 +5,14 @@ the signed and the unsigned statement of what a scan covered cannot differ."""
 import json
 import os
 
+import fake_signer
 import pytest
 
 from asclepius import cli, ownreports, packs, report, rollup
 
 PACK = packs.load_pack(packs.resolve_pack("pq-readiness"))
 RSA = "k = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
-# the keys of the coverage block of an attestation, schema_version "2": a golden copy
+# the keys of the coverage block of an attestation, schema_version "3": a golden copy
 BLOCK_KEYS = {
     "excluded_dirs", "excluded_dir_markers", "max_depth", "scans", "own_reports_skipped", "suppressed_lines",
     "certificate_parser", "settings", "templated_settings", "unclassified_config_algorithms", "settings_note",
@@ -39,7 +40,7 @@ def _scan_json(path, capsys):
 
 
 def test_results_and_attestation_share_one_coverage_block(tree, tmp_path, capsys):
-    att = cli._attestation_dict(PACK, str(tree), None, None)
+    att = cli._attestation_dict(PACK, str(tree), None, None, module=fake_signer.MODULE)
     out = _scan_json(tree, capsys)
     assert "scope" not in out and out["coverage"] == att["coverage"]
     assert cli._scan_result_json(PACK, str(tree))["coverage"] == att["coverage"]
@@ -98,7 +99,7 @@ def test_unreadable_paths_are_in_the_block_and_in_the_full_list(tmp_path, capsys
         d.chmod(0)
     try:
         out = _scan_json(tmp_path, capsys)
-        att = cli._attestation_dict(PACK, str(tmp_path), None, None)
+        att = cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     finally:
         for d in locked:
             d.chmod(0o700)
@@ -135,8 +136,8 @@ def test_rollup_reads_results_with_scope_and_with_coverage(tmp_path, capsys):
 
 
 def test_attestation_unchanged_by_the_shared_builder(tree):
-    att = cli._attestation_dict(PACK, str(tree), None, None)
-    assert set(att) == ATTESTATION_KEYS and att["schema_version"] == "2"
+    att = cli._attestation_dict(PACK, str(tree), None, None, module=fake_signer.MODULE)
+    assert set(att) == ATTESTATION_KEYS | {"signer"} and att["schema_version"] == "3"
     assert set(att["coverage"]) == BLOCK_KEYS
     assert list(att["coverage"])[:4] == ["excluded_dirs", "excluded_dir_markers", "max_depth", "scans"]
     assert set(att["coverage"]["settings"]) == {

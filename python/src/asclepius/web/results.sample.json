@@ -10,6 +10,46 @@
   "findings": [
     {
       "target": "codebase",
+      "severity": "info",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "location": "telemetry/atrest.py:2",
+      "pack_id": "pq-readiness",
+      "confidence": "low",
+      "relevance": "source",
+      "exposure": {
+        "role": "unknown",
+        "exposure_years": null
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
+      "location": "tls-ingress/terminator.py:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
+      "severity": "high",
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "location": "firmware-signing/ota.py:2",
+      "pack_id": "pq-readiness",
+      "relevance": "source",
+      "exposure": {
+        "role": "key-establishment",
+        "exposure_years": 11
+      }
+    },
+    {
+      "target": "codebase",
       "severity": "high",
       "category": "quantum-vulnerable",
       "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
@@ -36,25 +76,11 @@
     },
     {
       "target": "codebase",
-      "severity": "high",
-      "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
-      "location": "firmware-signing/ota.py:2",
-      "pack_id": "pq-readiness",
-      "relevance": "source",
-      "exposure": {
-        "role": "key-establishment",
-        "exposure_years": 11
-      }
-    },
-    {
-      "target": "codebase",
       "severity": "info",
-      "category": "quantum-weakened",
-      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
-      "location": "legacy-vpn/tunnel.c:1",
+      "category": "quantum-safe",
+      "detail": "ML-KEM / Kyber (post-quantum KEM, FIPS 203) \u2014 post-quantum key encapsulation \u2014 already migration-ready",
+      "location": "pqc-migrated/kex.py:1",
       "pack_id": "pq-readiness",
-      "confidence": "low",
       "relevance": "source",
       "exposure": {
         "role": "unknown",
@@ -64,9 +90,9 @@
     {
       "target": "codebase",
       "severity": "info",
-      "category": "quantum-weakened",
-      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
-      "location": "legacy-vpn/tunnel.c:2",
+      "category": "quantum-safe",
+      "detail": "ML-DSA / Dilithium (post-quantum signatures, FIPS 204) \u2014 post-quantum signatures \u2014 already migration-ready",
+      "location": "pqc-migrated/kex.py:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
       "exposure": {
@@ -103,23 +129,11 @@
     {
       "target": "codebase",
       "severity": "info",
-      "category": "quantum-safe",
-      "detail": "ML-KEM / Kyber (post-quantum KEM, FIPS 203) \u2014 post-quantum key encapsulation \u2014 already migration-ready",
-      "location": "pqc-migrated/kex.py:1",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "location": "legacy-vpn/tunnel.c:1",
       "pack_id": "pq-readiness",
-      "relevance": "source",
-      "exposure": {
-        "role": "unknown",
-        "exposure_years": null
-      }
-    },
-    {
-      "target": "codebase",
-      "severity": "info",
-      "category": "quantum-safe",
-      "detail": "ML-DSA / Dilithium (post-quantum signatures, FIPS 204) \u2014 post-quantum signatures \u2014 already migration-ready",
-      "location": "pqc-migrated/kex.py:2",
-      "pack_id": "pq-readiness",
+      "confidence": "low",
       "relevance": "source",
       "exposure": {
         "role": "unknown",
@@ -131,26 +145,12 @@
       "severity": "info",
       "category": "quantum-weakened",
       "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
-      "location": "telemetry/atrest.py:2",
+      "location": "legacy-vpn/tunnel.c:2",
       "pack_id": "pq-readiness",
-      "confidence": "low",
       "relevance": "source",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
-      }
-    },
-    {
-      "target": "codebase",
-      "severity": "high",
-      "category": "quantum-vulnerable",
-      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
-      "location": "tls-ingress/terminator.py:2",
-      "pack_id": "pq-readiness",
-      "relevance": "source",
-      "exposure": {
-        "role": "key-establishment",
-        "exposure_years": 11
       }
     },
     {

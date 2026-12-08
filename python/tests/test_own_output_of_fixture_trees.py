@@ -9,6 +9,7 @@ import json
 import shutil
 from pathlib import Path
 
+import fake_signer
 import pytest
 
 from asclepius import cli, ownreports, packs
@@ -62,7 +63,7 @@ def _check(tree, tmp_path, capsys):
     sec, pub = tmp_path / "k.sec", tmp_path / "k.pub"
     assert cli.main(["keygen", "--secret-out", str(sec), "--public-out", str(pub)]) == 0
     before = _findings(tree, capsys)
-    digest = cli._attestation_dict(PACK, str(tree), None, None)["subject"]["content_digest"]
+    digest = cli._attestation_dict(PACK, str(tree), None, None, module=fake_signer.MODULE)["subject"]["content_digest"]
     written = []
     for fmt, name in (("json", "scan.json"), ("sarif", "scan.sarif"), ("cbom", "scan.cbom.json")):
         capsys.readouterr()
@@ -87,7 +88,7 @@ def _check(tree, tmp_path, capsys):
     assert set(written) <= own, sorted(set(written) - own)
     assert _findings(tree, capsys) == before
     for _ in range(2):
-        again = cli._attestation_dict(PACK, str(tree), None, None)
+        again = cli._attestation_dict(PACK, str(tree), None, None, module=fake_signer.MODULE)
         assert again["subject"]["content_digest"] == digest
 
 

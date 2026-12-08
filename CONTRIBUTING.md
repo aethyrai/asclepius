@@ -57,6 +57,10 @@ uv run --locked --all-extras mypy
 uv run --isolated --locked --all-extras pytest -q --cov=asclepius --cov-fail-under=100
 ```
 
+The coverage gate needs the signer program: the tests of the signing commands run it. Build a
+development build first (see "The signer program" below). Without the program those tests skip, and
+the coverage is below 100%.
+
 Coverage must stay at 100%. If you built the Rust module (`asclepius-core`), also run:
 
 ```
@@ -143,6 +147,9 @@ schema. A test generates each output and fails when one does not match.
   and on macOS for each pull request. A maintainer can start a manual run of a branch, which runs
   each job.
 - A maintainer merges. A contributor does not merge their own pull request without a review.
+- While the project has one maintainer, a change by the maintainer merges when all checks pass. A change
+  by a contributor is reviewed by the maintainer. When a second maintainer joins, each change needs the
+  approval of a maintainer who is not its author.
 - A reviewer checks the tests first, then the change, then the documents.
 
 ## Commit messages

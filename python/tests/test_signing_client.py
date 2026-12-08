@@ -296,3 +296,19 @@ def test_sign_of_a_file_that_is_absent_is_exit_2(tmp_path, capsys):
     assert cli.main(["sign", str(tmp_path / "absent.yaml"), "--secret", str(tmp_path / "k.sec")]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and "absent.yaml" in err and "Traceback" not in err
+
+
+def test_a_system_with_no_posix_calls_gets_the_plain_line(tmp_path, monkeypatch, capsys):
+    """Windows has no signer program and no `fcntl` module. A signing command there gives the line
+    "no signer program", not an import error: the check for a program comes before each POSIX call."""
+    import sys
+
+    monkeypatch.setattr(signing, "_located", lambda: None)
+    monkeypatch.setitem(sys.modules, "fcntl", None)                  # `import fcntl` raises ImportError
+    monkeypatch.delitem(sys.modules, "asclepius._signerexec", raising=False)
+    monkeypatch.delattr(os, "geteuid")
+    monkeypatch.delattr(os, "memfd_create", raising=False)
+    assert signing.available() is False
+    assert cli.main(["keygen", "--secret-out", str(tmp_path / "s"), "--public-out", str(tmp_path / "p")]) == 2
+    err = capsys.readouterr().err
+    assert "no signer program" in err and "Traceback" not in err and "fcntl" not in err

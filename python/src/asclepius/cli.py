@@ -279,6 +279,67 @@ def cmd_sign(args: argparse.Namespace) -> int:
     return 0
 
 
+_dev_allowed = signing.dev_allowed
+
+
+def _stated_module(module: dict) -> str:
+    """One line for the module block of a statement, in the words of the statement."""
+    certificate = f"certificate {module['certificate']}" if module["certificate"] else \
+        "no certificate: a development build of the signer"
+    return (f"{module['name']} {module['version']}, build {module['build']}, {certificate}, "
+            f"{module['program']} on {module['platform']}")
+
+
+def _statement_refusal(doc: dict, *, dev_allowed: bool) -> str | None:
+    """The reason that `asc verify` does not accept a statement, or None.
+
+    Accepted: the format "3", with a module block of the release form (signing.module_form). A
+    statement of an earlier format names no module. A statement of a development build is accepted
+    only inside the test suite (`dev_allowed`). The signature is a separate check."""
+    version = doc.get("schema_version")
+    signer = doc.get("signer")
+    if version != STATEMENT_FORMAT or not isinstance(signer, dict) or "module" not in signer:
+        shown = version if isinstance(version, str) and version.isdigit() and len(version) < 4 else "unknown"
+        return (f"this statement has the format \"{shown}\" and names no signing module: this version accepts "
+                f"only a statement that names the module that signed it")
+    if signer.get("algorithm") != signing.ALGORITHM:
+        return f"this statement does not name the algorithm {signing.ALGORITHM}"
+    form, reason = signing.module_form(signer["module"])
+    if form is None:
+        return reason
+    if form == "development" and not dev_allowed:
+        return "this statement is from a development build of the signer"
+    return None
+
+
+def _verify_statement(path: Path, doc: dict, *, dev_allowed: bool, cbom: str | None = None) -> int:
+    """The second part of `asc verify` for a statement whose signature holds: what the statement says
+    about its signer. Three things, each on its own: the signature, the stated module, and that the
+    module is the signer's own statement."""
+    reason = _statement_refusal(doc, dev_allowed=dev_allowed)
+    if reason:
+        print("signature: valid")       # a reader learns what failed: the statement, not the signature
+        print(f"FAIL: {path} — {reason}", file=sys.stderr)
+        return 1
+    print(f"OK: {path} — valid {signing.ALGORITHM} signature"
+          + (f"; CBOM {cbom} matches the signed hash" if cbom else ""))
+    print("signature: valid")
+    print(f"signer, as the statement says: {_stated_module(doc['signer']['module'])}")
+    print("The module is the signer's own statement: the key holder wrote it, and the signature covers it. "
+          "A certificate holds on a tested or vendor-affirmed operational environment. asclepius does not "
+          "examine the environment of the signer.")
+    return 0
+
+
+def _statement_of(path: Path) -> dict | None:
+    """The file as a signed statement of this tool, or None for each other file (a rule pack)."""
+    try:
+        doc = json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("type") == "pq-readiness-attestation" else None
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     # `verify` checks a signature over ANY file (a pack or an attestation): a file path first, then a
     # pack id. It loads no rules from the file, so the working directory is safe here.
@@ -309,6 +370,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
         code = _check_cbom(pack_path, Path(args.cbom))
         if code:
             return code
+    statement = _statement_of(pack_path)
+    if statement is not None:
+        return _verify_statement(pack_path, statement, dev_allowed=_dev_allowed(), cbom=args.cbom)
     print(f"OK: {pack_path} — valid {signing.ALGORITHM} signature"
           + (f"; CBOM {args.cbom} matches the signed hash" if args.cbom else ""))
     return 0
@@ -733,9 +797,12 @@ def _result_for(pack: packs.Pack, path: str, scanned: tuple[list, configscan.Con
     return result
 
 
+STATEMENT_FORMAT = "3"      # schema_version of a signed statement: "3" names the module that signed it
+
+
 def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public: str | None,
                       prescanned: tuple[list, configscan.ConfigScan, list[str]] | None = None,
-                      risk_cfg: risk.RiskConfig | None = None) -> dict:
+                      risk_cfg: risk.RiskConfig | None = None, module: dict | None = None) -> dict:
     """Build the (unsigned) PQ-readiness attestation document for a scanned path.
 
     Shared by `asc attest`, `asc dashboard`, and `asc tui`. `prescanned` lets a caller pass the
@@ -756,7 +823,7 @@ def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public
     n_unreadable = coverage["unreadable_paths"]
 
     attestation: dict = {
-        "schema_version": "2",
+        "schema_version": STATEMENT_FORMAT,
         "tool": "asclepius",
         "version": __version__,
         "type": "pq-readiness-attestation",
@@ -796,12 +863,20 @@ def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public
         sections = frameworks.migration_sections(framework)
         if sections:
             attestation["plan_sections"] = list(sections)
+    # A statement that gets a signature always has the signer block: the algorithm and the module, as
+    # the signer program stated them (`module`). The key id only when the caller gave the public key.
+    # With no module the document is a view for a screen: it gets no signature and no signer block.
+    signer: dict = {"algorithm": signing.ALGORITHM}
+    if module is not None:
+        signer["module"] = module
     if public:
         try:
             kid = hashlib.sha256(Path(public).read_bytes()).hexdigest()[:16]
         except OSError as e:  # fail closed: the operator asked for a signer id — don't silently drop it
             raise signing.SignatureError(f"cannot read --public key {public}: {e.strerror or e}") from e
-        attestation["signer"] = {"key_id": f"sha256:{kid}", "algorithm": signing.ALGORITHM}
+        signer["key_id"] = f"sha256:{kid}"
+    if module is not None or public:
+        attestation["signer"] = signer
     return attestation
 
 
@@ -813,16 +888,22 @@ def _signed_evidence(pack: packs.Pack, path: str, framework: str | None, public:
 
     The CBOM is built first and its hash goes into the envelope, so the one signature seals the
     inventory too. Nothing is written here: the caller writes all files or none."""
+    # Ask the signer program what it is BEFORE the scan: no program, or one that this version does not
+    # accept, stops here. Its answer goes into the statement, inside the bytes that it signs.
+    info = signing.signer_info()
     scanned = prescanned if prescanned is not None else _pq_scan(pack, path)
     findings, cs, _own = scanned
     scorer = risk.Scorer(risk_cfg)
     props = _scan_properties(pack, cs)
     props["asclepius:risk-inputs"] = json.dumps(scorer.inputs(), sort_keys=True)
     cbom = report.format_cbom(findings, props, scorer).encode("utf-8")
-    attestation = _attestation_dict(pack, path, framework, public, prescanned=scanned, risk_cfg=risk_cfg)
+    attestation = _attestation_dict(pack, path, framework, public, prescanned=scanned, risk_cfg=risk_cfg,
+                                    module=signing.module_block(info))
     attestation["cbom"] = {"file": cbom_name, "sha256": _sha256_tag(cbom)}
     blob = json.dumps(attestation, indent=2, sort_keys=True).encode("utf-8")
-    sig, _info = signing.sign(Path(secret), blob)
+    sig, signed_by = signing.sign(Path(secret), blob)
+    if signed_by != info:
+        raise signing.SignatureError("the program that signed is not the program that the statement names")
     if public and not signing.verify(Path(public), blob, sig):
         # the signer key_id in the evidence comes from --public: it must be the key that verifies it
         raise signing.SignatureError(f"--public {public} does not match --secret (the signature does "
@@ -867,6 +948,7 @@ def cmd_attest(args: argparse.Namespace) -> int:
     print(f"wrote {out} (+ {sig_out.name}, {cbom_out.name}) — quantum_ready={attestation['quantum_ready']}, "
           f"{s['quantum_vulnerable']} vulnerable / {s['quantum_weakened']} weakened / "
           f"{s['quantum_safe']} safe, signed with {signing.ALGORITHM}", file=sys.stderr)
+    print(f"signer: {_stated_module(attestation['signer']['module'])}", file=sys.stderr)
     return 0
 
 

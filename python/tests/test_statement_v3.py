@@ -1,0 +1,257 @@
+"""A signed statement names the module that signed it, and `asc verify` accepts no other statement.
+
+The module block is the signer's own statement. It stops an honest build without the certified
+module from a claim of the certificate. The output of `asc verify` says so.
+"""
+import copy
+import json
+from pathlib import Path
+
+import fake_signer
+import pytest
+
+from asclepius import cli, ownreports, packs, signing
+
+RELEASE_MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0-cd900eea",
+                  "certificate": "CMVP #5581", "fips140_enabled": True, "release": True,
+                  "program": "asclepius-signer 0.2.0", "platform": "linux/amd64"}
+DEV_MODULE = {**RELEASE_MODULE, "build": "v1.26.0", "certificate": None, "release": False}
+
+
+def _tree(tmp_path) -> Path:
+    tree = tmp_path / "tree"
+    tree.mkdir(exist_ok=True)
+    (tree / "a.py").write_text("from cryptography.hazmat.primitives.asymmetric import rsa\n"
+                               "rsa.generate_private_key(65537, 2048)\n")
+    return tree
+
+
+@pytest.fixture
+def statement(keys, tmp_path):
+    """A real signed statement: (the statement as a dict, its file, the public key file, the secret key file)."""
+    public, secret = keys
+    out = tmp_path / "attestation.json"
+    assert cli.main(["attest", str(_tree(tmp_path)), "--secret", str(secret), "--public", str(public),
+                     "-o", str(out)]) == 0
+    return json.loads(out.read_text()), out, public, secret
+
+
+def _resign(doc: dict, path: Path, secret: Path) -> None:
+    """Write a changed statement with a VALID signature: the cases below are about what a statement
+    says, not about a broken signature."""
+    blob = json.dumps(doc, indent=2, sort_keys=True).encode()
+    path.write_bytes(blob)
+    Path(str(path) + ".sig").write_bytes(signing.sign(secret, blob)[0])
+
+
+def test_a_statement_names_its_module_inside_the_signed_bytes(statement, real_signer, capsys):
+    doc, path, public, _secret = statement
+    assert doc["schema_version"] == "3"
+    assert doc["signer"]["algorithm"] == "ML-DSA-65" and doc["signer"]["key_id"].startswith("sha256:")
+    assert doc["signer"]["module"] == signing.module_block(real_signer)
+    assert set(doc["signer"]["module"]) == set(RELEASE_MODULE)
+    # the block is in the bytes that the signature covers: a change to it breaks the signature
+    changed = copy.deepcopy(doc)
+    changed["signer"]["module"]["certificate"] = "CMVP #5581"
+    changed["signer"]["module"]["release"] = True
+    changed["signer"]["module"]["build"] = "v1.26.0-cd900eea"
+    path.write_text(json.dumps(changed, indent=2, sort_keys=True))
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 1
+    assert "INVALID signature" in capsys.readouterr().err
+
+
+def test_attest_says_which_module_signed(keys, real_signer, tmp_path, capsys):
+    public, secret = keys
+    assert cli.main(["attest", str(_tree(tmp_path)), "--secret", str(secret), "-o", str(tmp_path / "a.json")]) == 0
+    err = capsys.readouterr().err
+    assert "Go Cryptographic Module v1.26.0" in err and real_signer["module_build"] in err
+    doc = json.loads((tmp_path / "a.json").read_text())
+    assert "key_id" not in doc["signer"] and doc["signer"]["module"]["build"] == real_signer["module_build"]
+
+
+def test_the_statement_must_name_the_program_that_signed_it(keys, tmp_path, monkeypatch, capsys):
+    """The tool asks the program what it is, writes that into the statement, and then signs. If the
+    program that signs gives other info than the statement holds, no evidence is written."""
+    public, secret = keys
+    real = signing.sign
+
+    def another_program(secret_path, message):
+        signature, info = real(secret_path, message)
+        return signature, {**info, "module_build": "v9.9.9"}
+
+    monkeypatch.setattr(signing, "sign", another_program)
+    out = tmp_path / "out"
+    out.mkdir()
+    assert cli.main(["attest", str(_tree(tmp_path)), "--secret", str(secret), "-o", str(out / "a.json")]) == 2
+    assert list(out.iterdir()) == [] and "is not the program that the statement names" in capsys.readouterr().err
+
+
+def _case(doc: dict, case: str) -> dict:
+    doc = copy.deepcopy(doc)
+    doc["signer"]["module"] = dict(RELEASE_MODULE)                 # start from an accepted statement
+    module = doc["signer"]["module"]
+    if case == "schema-2":
+        doc["schema_version"] = "2"
+        doc["signer"] = {"algorithm": "ML-DSA-65"}
+    elif case == "no-signer":
+        del doc["signer"]
+    elif case == "no-module":
+        del doc["signer"]["module"]
+    elif case == "module-not-an-object":
+        doc["signer"]["module"] = "Go Cryptographic Module v1.26.0 (CMVP #5581)"
+    elif case == "extra-key-in-module":
+        module["note"] = "validated"
+    elif case == "missing-key-in-module":
+        del module["platform"]
+    elif case == "unknown-build":
+        module["build"] = "v1.26.0-00000000"
+    elif case == "development":
+        module.update(DEV_MODULE)
+    elif case == "release-false-claims-certificate":
+        module.update(DEV_MODULE, certificate="CMVP #5581")
+    elif case == "release-true-with-the-development-build":
+        module.update(build="v1.26.0")
+    elif case == "release-true-with-no-certificate":
+        module.update(certificate=None)
+    elif case == "certificate-of-another-build":
+        module.update(certificate="CMVP #4407")
+    elif case == "fips140-enabled-false":
+        module.update(fips140_enabled=False)
+    elif case == "another-algorithm":
+        doc["signer"]["algorithm"] = "ML-DSA-44"
+    elif case == "platform-outside-the-three":
+        module.update(platform="windows/amd64")
+    elif case == "another-module-name":
+        module.update(name="OpenSSL FIPS Provider")
+    elif case == "another-module-version":
+        module.update(version="v1.0.0")
+    elif case == "another-program":
+        module.update(program="evil-signer 0.2.0")
+    elif case == "release-is-not-a-boolean":
+        module.update(release="true")
+    return doc
+
+
+REJECTED = ["schema-2", "no-signer", "no-module", "module-not-an-object", "extra-key-in-module",
+            "missing-key-in-module", "unknown-build", "development", "release-false-claims-certificate",
+            "release-true-with-the-development-build", "release-true-with-no-certificate",
+            "certificate-of-another-build", "fips140-enabled-false", "another-algorithm",
+            "platform-outside-the-three", "another-module-name", "another-module-version", "another-program",
+            "release-is-not-a-boolean"]
+
+
+def test_verify_accepts_a_release_statement(statement, capsys):
+    doc, path, public, secret = statement
+    _resign(_case(doc, "accepted"), path, secret)
+    assert cli._statement_refusal(_case(doc, "accepted"), dev_allowed=False) is None
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 0
+
+
+@pytest.mark.parametrize("case", REJECTED)
+def test_verify_rejects(case, statement, capsys):
+    doc, path, public, secret = statement
+    changed = _case(doc, case)
+    reason = cli._statement_refusal(changed, dev_allowed=False)
+    assert reason and "\n" not in reason
+    _resign(changed, path, secret)
+    capsys.readouterr()
+    assert cli._verify_statement(path, changed, dev_allowed=False) == 1
+    captured = capsys.readouterr()
+    assert "signature: valid" in captured.out            # a reader learns what failed: not the signature
+    assert reason in captured.err and captured.err.startswith("FAIL: ") and "Traceback" not in captured.err
+
+
+def test_verify_accepts_a_development_statement_only_with_the_variable(statement, monkeypatch, capsys):
+    doc, path, public, secret = statement
+    changed = _case(doc, "development")
+    _resign(changed, path, secret)
+    monkeypatch.delenv("ASCLEPIUS_DEV_SIGNER", raising=False)
+    assert cli._statement_refusal(changed, dev_allowed=cli._dev_allowed()) == \
+        "this statement is from a development build of the signer"
+    for value in ("0", "true", ""):
+        monkeypatch.setenv("ASCLEPIUS_DEV_SIGNER", value)
+        assert cli._dev_allowed() is False
+    monkeypatch.setenv("ASCLEPIUS_DEV_SIGNER", "1")
+    assert cli._dev_allowed() is True and cli._statement_refusal(changed, dev_allowed=True) is None
+    # the variable opens the development form only
+    for case in REJECTED:
+        if case != "development":
+            assert cli._statement_refusal(_case(doc, case), dev_allowed=True), case
+
+
+def test_verify_output_has_three_parts(statement, capsys):
+    doc, path, public, _secret = statement
+    capsys.readouterr()
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 0
+    out = capsys.readouterr().out
+    lines = out.strip().splitlines()
+    module = doc["signer"]["module"]
+    assert lines[0].startswith("OK: ") and "signature: valid" in out
+    assert f"build {module['build']}" in out and module["platform"] in out and module["program"] in out
+    assert "The module is the signer's own statement" in out
+    assert "asclepius does not examine" in out
+    if not module["release"]:
+        assert "development build" in out and "CMVP" not in out
+
+
+def test_verify_of_a_file_that_is_not_a_statement_keeps_its_form(keys, tmp_path, capsys):
+    """A rule pack has no statement around it. Its signature proves the holder of the key and says
+    nothing about a module."""
+    public, secret = keys
+    pack = tmp_path / "p.yaml"
+    pack.write_text("id: x\n")
+    assert cli.main(["sign", str(pack), "--secret", str(secret)]) == 0
+    capsys.readouterr()
+    assert cli.main(["verify", str(pack), "--key", str(public)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("OK: ") and "valid ML-DSA-65 signature" in out and "module" not in out.lower()
+
+
+def test_exact_schema_of_a_v3_statement(statement):
+    doc, path, _public, _secret = statement
+    ctx = ownreports.context_for(packs.load_pack(packs.resolve_pack("pq-readiness")))
+    assert ownreports._valid(doc, ownreports._ATTESTATION, ctx)
+    for form in (RELEASE_MODULE, DEV_MODULE):
+        good = copy.deepcopy(doc)
+        good["signer"]["module"] = dict(form)
+        assert ownreports._valid(good, ownreports._ATTESTATION, ctx), form
+        for key in form:
+            for hostile in ("-----BEGIN RSA PRIVATE KEY-----", "x" * 300, 7, ["a"], {"a": 1}):
+                bad = copy.deepcopy(good)
+                bad["signer"]["module"][key] = hostile
+                assert not ownreports._valid(bad, ownreports._ATTESTATION, ctx), (key, hostile)
+
+
+@pytest.mark.parametrize("case", REJECTED)
+def test_the_exact_schema_agrees_with_verify(case, statement):
+    """One rule for the module block: a statement that verify rejects is not the tool's own output,
+    except a development statement, which is own output (the tool does not scan its test output)."""
+    doc, _path, _public, _secret = statement
+    ctx = ownreports.context_for(packs.load_pack(packs.resolve_pack("pq-readiness")))
+    assert ownreports._valid(_case(doc, case), ownreports._ATTESTATION, ctx) is (case == "development")
+
+
+def test_a_v2_statement_is_scanned(statement, tmp_path, capsys):
+    """A statement of an earlier format is no longer the tool's own output. A finding inside it is a
+    finding."""
+    doc, _path, _public, _secret = statement
+    tree = tmp_path / "scan"
+    tree.mkdir()
+    old = _case(doc, "schema-2")
+    (tree / "attestation.json").write_text(json.dumps(old, indent=2, sort_keys=True))
+    capsys.readouterr()
+    assert cli.main(["pq-scan", str(tree), "--format", "json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["findings"] and all("attestation.json" in f["location"] for f in result["findings"])
+    assert result["coverage"]["own_reports_skipped"]["count"] == 0
+
+
+def test_a_stand_in_cannot_write_a_statement_with_another_module(keys, tmp_path, monkeypatch, capsys):
+    """The module block comes from the checked info of the program, and from nothing else."""
+    monkeypatch.delenv("ASCLEPIUS_DEV_SIGNER", raising=False)
+    program, digest = fake_signer.make(tmp_path / "fake", info={"module_build": "v1.26.0-00000000"})
+    monkeypatch.setattr(signing, "_located", lambda: (program, digest))
+    out = tmp_path / "out"
+    out.mkdir()
+    assert cli.main(["attest", str(_tree(tmp_path)), "--secret", str(keys[1]), "-o", str(out / "a.json")]) == 2
+    assert list(out.iterdir()) == []
