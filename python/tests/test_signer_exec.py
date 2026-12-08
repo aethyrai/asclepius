@@ -681,3 +681,40 @@ def test_a_system_call_that_fails_is_no_memory_file(monkeypatch):
     monkeypatch.delattr(os, "memfd_create", raising=False)
     monkeypatch.setattr(_signerexec, "_MFD_ALLOW_SEALING", 0x8000_0000)       # a flag that the kernel refuses
     assert _signerexec._memory_file() is None
+
+
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_a_c_library_with_no_syscall_is_no_memory_file(monkeypatch):
+    import ctypes
+
+    monkeypatch.delattr(os, "memfd_create", raising=False)
+    monkeypatch.setattr(ctypes, "CDLL", lambda *a, **k: object())       # a handle with no `syscall`
+    assert _signerexec._memory_file() is None
+
+
+# The tests of this file that run on Linux only: each is about the memory file, /proc or a seal. The
+# way of the copy, the file rules and TMPDIR have tests that run on each system. A new Linux-only test
+# must be added HERE, so a skip on macOS is a choice that a reviewer sees.
+LINUX_ONLY = {
+    "test_memfd_runs_with_a_tmpdir_that_cannot_execute", "test_proc_not_mounted_falls_to_the_copy",
+    "test_memfd_create_refused_falls_to_the_copy", "test_a_memory_file_that_cannot_be_sealed_falls_to_the_copy",
+    "test_a_time_limit_with_memfd_ends_the_program", "test_bytes_that_are_not_a_program_are_one_line_from_memory_too",
+    "test_the_memory_copy_is_sealed_and_private_to_the_one_child",
+    "test_linux_gives_a_memory_file_with_and_without_the_function_of_os",
+    "test_a_python_with_no_memfd_function_still_runs_from_memory", "test_a_system_call_that_fails_is_no_memory_file",
+    "test_a_c_library_with_no_syscall_is_no_memory_file"}
+
+
+def test_the_tests_that_skip_on_macos_are_the_named_ones():
+    module = sys.modules[__name__]
+    marked = {name for name, function in vars(module).items()
+              if name.startswith("test_") and any(
+                  mark.name == "skipif" and mark.kwargs.get("reason") == "memfd is a Linux call"
+                  for mark in getattr(function, "pytestmark", []))}
+    assert marked == LINUX_ONLY
+    # and no test of this file skips for another reason
+    others = {name for name, function in vars(module).items() if name.startswith("test_") and any(
+        mark.name in ("skip", "skipif") and mark.kwargs.get("reason") not in ("memfd is a Linux call",
+                                                                             "tomllib needs Python 3.11")
+        for mark in getattr(function, "pytestmark", []))}
+    assert others == set()

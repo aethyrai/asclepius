@@ -211,7 +211,8 @@ jobs:
           path: python/src/asclepius/_bin
       - run: chmod 755 src/asclepius/_bin/asclepius-signer
       - run: uv sync --locked --all-extras
-      - run: uv run pytest -q
+      # -rs: the log names each test that did not run, with the reason
+      - run: uv run pytest -q -rs
 
   native:
     # The Rust accelerator must return byte-identical findings to the pure-Python engine

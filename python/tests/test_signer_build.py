@@ -330,6 +330,11 @@ PYTHON_JOBS = ["lint + types + coverage", "native accelerator parity"] + [
     f"test py{python} / {runner}" for runner in ("ubuntu-latest", "macos-latest") for python in ("3.9", "3.12", "3.14")]
 
 
+def test_the_test_jobs_name_each_skipped_test():
+    runs = [s.get("run", "") for s in _ci()["test"]["steps"]]
+    assert "uv run pytest -q -rs" in runs
+
+
 def test_a_pull_request_runs_one_macos_test_job_and_main_runs_each():
     """macOS minutes of a private repository count ten times. So a pull request runs the test jobs on
     Linux for each Python version and on macOS for Python 3.12. A push to main and a manual run add
