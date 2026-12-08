@@ -45,9 +45,8 @@ def _resolve_trust_key(key_arg: str | None) -> Path | None:
     return None
 
 
-def _signature_status(pack_path: Path, key_arg: str | None, scan_roots: tuple[str, ...]) -> tuple[bool, str]:
-    """(ok, reason) for the ML-DSA signature at `<pack_path>.sig` under the resolved trust key.
-    `scan_roots`: the paths that this run scans. The signer program must be outside them."""
+def _signature_status(pack_path: Path, key_arg: str | None) -> tuple[bool, str]:
+    """(ok, reason) for the ML-DSA signature at `<pack_path>.sig` under the resolved trust key."""
     pub = _resolve_trust_key(key_arg)
     if pub is None:
         return False, "no trust key (use --key or $ASCLEPIUS_TRUST_KEY)"
@@ -55,7 +54,7 @@ def _signature_status(pack_path: Path, key_arg: str | None, scan_roots: tuple[st
     if not sig_path.is_file():
         return False, f"no signature ({sig_path.name})"
     try:
-        ok = signing.verify(pub, pack_path.read_bytes(), sig_path.read_bytes(), scan_roots)
+        ok = signing.verify(pub, pack_path.read_bytes(), sig_path.read_bytes())
     except signing.SignatureError as e:
         return False, str(e)
     return (ok, "valid") if ok else (False, "signature INVALID")
@@ -81,13 +80,12 @@ def _pattern_errors(pack: packs.Pack) -> list[str]:
     return errors
 
 
-def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = None,
-          scan_roots: tuple[str, ...] = ()) -> packs.Pack:
+def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = None) -> packs.Pack:
     """Load a pack. With `require_signature`, refuse it (PackError → exit 2) unless its `.sig`
     verifies under the trust key. The bundled pack ships unsigned: the flag is for a custom pack."""
     path = packs.resolve_pack(pack_arg)
     if require_signature:
-        ok, reason = _signature_status(path, key, scan_roots)
+        ok, reason = _signature_status(path, key)
         if not ok:
             raise packs.PackError(f"--require-signature: {path.name}: {reason}")
     pack = packs.load_pack(path)
@@ -105,10 +103,8 @@ def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = N
 
 
 def _load_for(args: argparse.Namespace) -> packs.Pack:
-    # each command with a path to scan has it in `args.path`: the signer program must be outside it
-    path = getattr(args, "path", None)
     return _load(args.pack, require_signature=getattr(args, "require_signature", False),
-                 key=getattr(args, "key", None), scan_roots=(path,) if isinstance(path, str) else ())
+                 key=getattr(args, "key", None))
 
 
 def _load_risk(args: argparse.Namespace) -> risk.RiskConfig:
@@ -826,8 +822,8 @@ def _signed_evidence(pack: packs.Pack, path: str, framework: str | None, public:
     attestation = _attestation_dict(pack, path, framework, public, prescanned=scanned, risk_cfg=risk_cfg)
     attestation["cbom"] = {"file": cbom_name, "sha256": _sha256_tag(cbom)}
     blob = json.dumps(attestation, indent=2, sort_keys=True).encode("utf-8")
-    sig, _info = signing.sign(Path(secret), blob, (path,))
-    if public and not signing.verify(Path(public), blob, sig, (path,)):
+    sig, _info = signing.sign(Path(secret), blob)
+    if public and not signing.verify(Path(public), blob, sig):
         # the signer key_id in the evidence comes from --public: it must be the key that verifies it
         raise signing.SignatureError(f"--public {public} does not match --secret (the signature does "
                                      "not verify under it)")

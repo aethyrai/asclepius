@@ -24,7 +24,7 @@ def _real_signer_info() -> "dict | None":
     located = signing._located()
     if located is None or not located[0].is_file():
         return None
-    program = _signerexec.verified_bytes(located[0], located[1], ())
+    program = _signerexec.verified_bytes(located[0], located[1])
     code, out, err = _signerexec.run_program(program, ["info"], b"")
     assert code == 0, err
     return json.loads(out)

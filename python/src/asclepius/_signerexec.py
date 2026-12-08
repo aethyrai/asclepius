@@ -4,7 +4,9 @@ The program holds the path of a secret key, so the tool runs it only when it is 
 
 * **The digest of the package decides** (CWE-426). The caller gives the SHA-256 from the digest file
   of the package. Another file is refused, wherever it is.
-* **Not inside the scanned tree.** The scanned tree is untrusted input.
+* **The scanned tree gives no program.** The tool asks two fixed places and no other, so a file in
+  the tree that it scans is never run. The tool can be installed INSIDE the tree (a virtual
+  environment in the project directory): the digest decides, not the place.
 * **Safe modes** (CWE-732). The real file is a regular file of the current user or of root, and other
   users cannot write it. The same for its directory, except a directory with the sticky bit (as
   `/tmp`), where another user cannot replace the file. A file that the group can write is accepted:
@@ -21,6 +23,7 @@ The program holds the path of a secret key, so the tool runs it only when it is 
 from __future__ import annotations
 
 import errno
+import fcntl
 import hashlib
 import os
 import shutil
@@ -32,12 +35,12 @@ from pathlib import Path
 from .signing import SignatureError
 
 MAX_PROGRAM_BYTES = 64 * 1024 * 1024
+# The seals of a Linux memory file (linux/fcntl.h). Some Python builds do not name them in `fcntl`.
+# The numbers are part of the Linux system call interface: F_ADD_SEALS, and the seals for seal,
+# shrink, grow and write.
+_F_ADD_SEALS = 1033
+_SEALS = 0x0001 | 0x0002 | 0x0004 | 0x0008
 TIMEOUT_SECONDS = 120.0
-
-
-def _inside(path: Path, root: str) -> bool:
-    resolved = Path(os.path.realpath(root))
-    return path == resolved or resolved in path.parents
 
 
 def _check_owner_and_mode(st: os.stat_result, what: str, path: Path, sticky_ok: bool) -> None:
@@ -48,19 +51,16 @@ def _check_owner_and_mode(st: os.stat_result, what: str, path: Path, sticky_ok: 
         raise SignatureError(f"the signer program is not safe to run: other users can write {what} {path}")
 
 
-def verified_bytes(path: Path, digest: str, scan_roots: tuple[str, ...]) -> bytes:
+def verified_bytes(path: Path, digest: str) -> bytes:
     """The bytes of the signer program at `path`, after each check. Raises SignatureError.
 
-    `digest` is the SHA-256 that the package states for the program. `scan_roots` are the paths that
-    this run scans: a caller with no scan passes `()` in writing.
+    `digest` is the SHA-256 that the package states for the program.
     """
     try:
         real = Path(path).resolve(strict=True)
-        for root in scan_roots:
-            if _inside(real, root):
-                raise SignatureError(f"the signer program {real} is inside the scanned tree {root}: the tool does "
-                                     f"not run a program from the tree that it scans")
-        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+        # O_NONBLOCK: an open of a named pipe must not wait for a writer (CWE-400). It has no effect
+        # on a regular file, and the check below refuses each other kind of file.
+        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
     except OSError as e:
         raise SignatureError(f"cannot read the signer program {path}: {e.strerror or e}") from e
     try:
@@ -84,6 +84,16 @@ def verified_bytes(path: Path, digest: str, scan_roots: tuple[str, ...]) -> byte
     return data
 
 
+def private_directory(prefix: str) -> str:
+    """A new directory of mode 0700 in the temporary directory (it follows TMPDIR). The caller removes
+    it. A temporary directory that cannot be written gives one line that names it and TMPDIR."""
+    try:
+        return tempfile.mkdtemp(prefix=prefix)
+    except OSError as e:
+        raise SignatureError(f"cannot make a private directory in the temporary directory {tempfile.gettempdir()} "
+                             f"({e.strerror or e}): set TMPDIR to a directory that you can write") from e
+
+
 def _run(argv: list[str], stdin: bytes, timeout: float, pass_fds: tuple[int, ...]) -> tuple[int, bytes, bytes]:
     try:
         # No shell. argv[0] is the tool's own copy of bytes that passed the digest of the package.
@@ -95,22 +105,32 @@ def _run(argv: list[str], stdin: bytes, timeout: float, pass_fds: tuple[int, ...
 
 
 def _from_memory(program: bytes, args: list[str], stdin: bytes, timeout: float) -> tuple[int, bytes, bytes] | None:
-    """Run the bytes from memory (Linux). None: this system cannot, and the caller uses a copy."""
+    """Run the bytes from memory (Linux). None: this system cannot, and the caller uses a copy.
+
+    The memory file is sealed after the write: no process can change, grow or shrink it, so the bytes
+    that run are the bytes that the tool hashed. Its descriptor is close-on-exec: only the one child
+    gets it (`pass_fds`).
+    """
     create = getattr(os, "memfd_create", None)
     if create is None:
         return None
     try:
-        fd = create("asclepius-signer", 0)
+        fd = create("asclepius-signer", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
     except OSError:
         return None
     try:
-        with os.fdopen(os.dup(fd), "wb") as f:
-            f.write(program)
-        # no /proc (FileNotFoundError), or a system that forbids a run from memory (PermissionError)
+        try:
+            with os.fdopen(os.dup(fd), "wb") as f:
+                f.write(program)
+            fcntl.fcntl(fd, _F_ADD_SEALS, _SEALS)
+        except OSError:
+            return None
         try:
             return _run([f"/proc/self/fd/{fd}", *args], stdin, timeout, (fd,))
         except (FileNotFoundError, PermissionError):
-            return None
+            return None     # no /proc, or a system that forbids a run from memory: the copy
+        except OSError as e:
+            raise SignatureError(f"cannot start the signer program: {e.strerror or e}") from e
     finally:
         os.close(fd)
 
@@ -126,12 +146,16 @@ def run_program(program: bytes, args: list[str], stdin: bytes,
     answer = _from_memory(program, args, stdin, timeout)
     if answer is not None:
         return answer
-    directory = tempfile.mkdtemp(prefix="asclepius-signer-")          # mode 0700, follows TMPDIR
+    directory = private_directory("asclepius-signer-")
     try:
         copy = os.path.join(directory, "asclepius-signer")
-        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o700)
-        with os.fdopen(fd, "wb") as f:
-            f.write(program)
+        try:
+            fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o700)
+            with os.fdopen(fd, "wb") as f:
+                f.write(program)
+        except OSError as e:
+            raise SignatureError(f"cannot write to the temporary directory {os.path.dirname(directory)} "
+                                 f"({e.strerror or e}): set TMPDIR to a directory that you can write") from e
         try:
             return _run([copy, *args], stdin, timeout, ())
         except OSError as e:

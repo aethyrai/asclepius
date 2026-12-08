@@ -163,20 +163,35 @@ def test_a_scan_works_with_no_signer(tmp_path, monkeypatch, capsys):
     assert "no signer program" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["attest", "dashboard --secret", "pq-scan --require-signature",
-                                     "migrate --require-signature"])
-def test_a_program_inside_the_scanned_tree_is_refused(command, tmp_path, monkeypatch, capsys):
-    """A person can keep the tool inside a checkout of another person's repository. The scanned tree
-    is untrusted: the tool does not run a program from it."""
-    _inputs(tmp_path)
-    tree = _tree(tmp_path)
-    program, digest = fake_signer.make(tree / "tools")
-    _located(monkeypatch, program, digest)
-    assert cli.main(COMMANDS[command](tmp_path)) == 2
-    err = capsys.readouterr().err
-    assert "inside the scanned tree" in err and "Traceback" not in err
-    for made in ("att.json", "att.json.sig", "site", "plan"):
-        assert not (tmp_path / made).exists(), made
+def test_signing_works_with_the_tool_inside_the_scanned_tree(real_signer, tmp_path, monkeypatch, capsys):
+    """The usual layout: the project has its own virtual environment, and the signer program is in
+    it. `asc attest .` scans the directory that holds the program, and it signs."""
+    project = _tree(tmp_path)
+    program, digest = signing._located()
+    inside = project / ".venv" / "lib" / "site-packages" / "asclepius" / "_bin"
+    inside.mkdir(parents=True)
+    (inside / "asclepius-signer").write_bytes(program.read_bytes())
+    (inside / "asclepius-signer").chmod(0o755)
+    _located(monkeypatch, inside / "asclepius-signer", digest)
+    signing.keygen(tmp_path / "k.sec", tmp_path / "k.pub")
+    monkeypatch.chdir(project)
+    assert cli.main(["attest", ".", "--secret", str(tmp_path / "k.sec"), "--public", str(tmp_path / "k.pub"),
+                     "-o", str(tmp_path / "att.json")]) == 0, capsys.readouterr().err
+    assert cli.main(["verify", str(tmp_path / "att.json"), "--key", str(tmp_path / "k.pub")]) == 0
+
+
+@pytest.mark.parametrize("name", ["asclepius-signer", "_bin/asclepius-signer", "asclepius-signer-linux-amd64"])
+def test_a_planted_program_in_the_scanned_tree_is_never_run(name, real_signer, tmp_path, monkeypatch, capsys):
+    """The scanned tree is untrusted. A file there with the name of the signer does not run: the tool
+    asks its two places, and the digest of the package decides."""
+    project = _tree(tmp_path)
+    log = tmp_path / "planted.log"
+    fake_signer.make((project / name).parent, name=Path(name).name, record=str(log))
+    signing.keygen(tmp_path / "k.sec", tmp_path / "k.pub")
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PATH", f"{project}{os.pathsep}{os.environ['PATH']}")
+    assert cli.main(["attest", ".", "--secret", str(tmp_path / "k.sec"), "-o", str(tmp_path / "att.json")]) == 0
+    assert not log.exists()
 
 
 def _answer(**changes) -> str:
@@ -203,6 +218,7 @@ BAD_ANSWERS = {
     "a signature that is not text": _answer(signature=7),
     "an extra key": _answer(extra=1),
     "not json": "signed",
+    "a list": "[1]",
     "empty": "",
 }
 

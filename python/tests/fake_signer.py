@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import sys
 import time
 from pathlib import Path
@@ -17,6 +18,9 @@ INFO = {"program": "asclepius-signer", "program_version": "0.2.0", "algorithm": 
         "module": "Go Cryptographic Module", "module_version": "v1.26.0", "module_build": "v1.26.0-cd900eea",
         "certificate": "CMVP #5581", "fips140_enabled": True, "release": True, "go_version": "go1.27.5",
         "platform": "linux/amd64", "ready": True, "reason": ""}
+_ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+# the platform of THIS machine: the tool refuses a program that names another one
+INFO["platform"] = f"{sys.platform}/{_ARCH.get(platform.machine().lower(), platform.machine().lower())}"
 DEV = {"module_build": "v1.26.0", "certificate": None, "release": False}
 
 

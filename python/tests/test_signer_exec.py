@@ -106,12 +106,12 @@ def test_a_located_file_that_is_absent_is_no_program(tmp_path, monkeypatch):
 # --- the file must be the shipped one --------------------------------------------------------------------
 def test_changed_program_is_refused(tmp_path):
     program, digest = fake_signer.make(tmp_path)
-    assert _signerexec.verified_bytes(program, digest, ()) == program.read_bytes()
+    assert _signerexec.verified_bytes(program, digest) == program.read_bytes()
     data = bytearray(program.read_bytes())
     data[-2] ^= 1
     program.write_bytes(bytes(data))
     with pytest.raises(signing.SignatureError, match="digest"):
-        _signerexec.verified_bytes(program, digest, ())
+        _signerexec.verified_bytes(program, digest)
 
 
 def test_planted_programs_are_never_used(tmp_path, monkeypatch):
@@ -122,7 +122,7 @@ def test_planted_programs_are_never_used(tmp_path, monkeypatch):
     _located(monkeypatch, real, digest)
     monkeypatch.setenv("PATH", f"{planted.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.chdir(planted.parent)
-    assert signing.signer_info((str(planted.parent),))["program"] == "asclepius-signer"
+    assert signing.signer_info()["program"] == "asclepius-signer"
     assert (tmp_path / "real.log").exists() and not (tmp_path / "planted.log").exists()
     # and a planted file at the place itself has another digest
     _located(monkeypatch, planted, digest)
@@ -131,22 +131,9 @@ def test_planted_programs_are_never_used(tmp_path, monkeypatch):
     assert not (tmp_path / "planted.log").exists()
 
 
-def test_program_inside_a_scan_root_is_refused(tmp_path):
-    program, digest = fake_signer.make(tmp_path / "repo" / "tools")
-    for root in (tmp_path / "repo", tmp_path / "repo" / "tools", tmp_path / "repo" / "tools" / "asclepius-signer"):
-        with pytest.raises(signing.SignatureError, match="inside the scanned"):
-            _signerexec.verified_bytes(program, digest, (str(root),))
-    link = tmp_path / "elsewhere" / "asclepius-signer"          # the REAL path counts, not the name
-    link.parent.mkdir()
-    link.symlink_to(program)
-    with pytest.raises(signing.SignatureError, match="inside the scanned"):
-        _signerexec.verified_bytes(link, digest, (str(tmp_path / "repo"),))
-    assert _signerexec.verified_bytes(program, digest, (str(tmp_path / "other"), str(tmp_path / "repo2")))
-
-
 def test_file_rules(tmp_path, monkeypatch):
     program, digest = fake_signer.make(tmp_path / "bin")
-    ok = lambda p=program: _signerexec.verified_bytes(p, digest, ())           # noqa: E731
+    ok = lambda p=program: _signerexec.verified_bytes(p, digest)           # noqa: E731
     program.chmod(0o775)                    # the group can write: umask 0002 gives each file that mode
     program.parent.chmod(0o775)
     assert ok()
@@ -164,9 +151,9 @@ def test_file_rules(tmp_path, monkeypatch):
     link.symlink_to(program)
     assert ok(link)
     with pytest.raises(signing.SignatureError, match="not a regular file"):
-        _signerexec.verified_bytes(program.parent, digest, ())
+        _signerexec.verified_bytes(program.parent, digest)
     with pytest.raises(signing.SignatureError, match="cannot read"):
-        _signerexec.verified_bytes(tmp_path / "absent", digest, ())
+        _signerexec.verified_bytes(tmp_path / "absent", digest)
     # another owner: not the current user and not root
     real_fstat, real_stat = os.fstat, os.stat
 
@@ -194,14 +181,14 @@ def test_a_program_of_root_is_accepted(tmp_path, monkeypatch):
         return os.stat_result(values)
 
     monkeypatch.setattr(os, "fstat", root_owned)
-    assert _signerexec.verified_bytes(program, digest, ())
+    assert _signerexec.verified_bytes(program, digest)
 
 
 def test_no_execute_bit_names_chmod(tmp_path):
     program, digest = fake_signer.make(tmp_path)
     program.chmod(0o644)
     with pytest.raises(signing.SignatureError) as e:
-        _signerexec.verified_bytes(program, digest, ())
+        _signerexec.verified_bytes(program, digest)
     assert f"chmod +x {program}" in str(e.value)
 
 
@@ -209,13 +196,13 @@ def test_a_program_that_is_too_large_is_refused(tmp_path, monkeypatch):
     program, digest = fake_signer.make(tmp_path)
     monkeypatch.setattr(_signerexec, "MAX_PROGRAM_BYTES", 16)
     with pytest.raises(signing.SignatureError, match="larger"):
-        _signerexec.verified_bytes(program, digest, ())
+        _signerexec.verified_bytes(program, digest)
 
 
 # --- the tool runs the bytes that it hashed -----------------------------------------------------------
 def test_run_uses_the_hashed_bytes_not_the_file(tmp_path):
     program, digest = fake_signer.make(tmp_path, record=str(tmp_path / "good.log"))
-    data = _signerexec.verified_bytes(program, digest, ())
+    data = _signerexec.verified_bytes(program, digest)
     evil, _ = fake_signer.make(tmp_path / "evil", record=str(tmp_path / "evil.log"))
     os.replace(evil, program)                                    # the file is swapped after the hash
     code, out, _ = _signerexec.run_program(data, ["info"], b"")
@@ -308,6 +295,21 @@ def test_memfd_create_refused_falls_to_the_copy(tmp_path, monkeypatch):
     assert list(tmp.iterdir()) == []
 
 
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_a_memory_file_that_cannot_be_sealed_falls_to_the_copy(tmp_path, monkeypatch):
+    import fcntl
+
+    program, _ = fake_signer.make(tmp_path / "bin")
+    tmp = _private_tmp(tmp_path, monkeypatch)
+
+    def refuse(*args):
+        raise OSError(22, "Invalid argument")
+
+    monkeypatch.setattr(fcntl, "fcntl", refuse)
+    assert _signerexec.run_program(program.read_bytes(), ["info"], b"")[0] == 0
+    assert list(tmp.iterdir()) == []
+
+
 def test_noexec_copy_names_the_cause(tmp_path, monkeypatch):
     program, _ = fake_signer.make(tmp_path / "bin")
     tmp = _private_tmp(tmp_path, monkeypatch)
@@ -391,8 +393,12 @@ def test_info_of_a_release_program_is_accepted(tmp_path, monkeypatch):
     monkeypatch.delenv("ASCLEPIUS_DEV_SIGNER", raising=False)
     info = _info_of(tmp_path, monkeypatch)
     assert info == fake_signer.INFO and signing.available() is True
+    assert info["platform"] == signing.host_platform()
+    # a program that names another platform of the list is not the program of this machine
     for platform in signing.builds()["platforms"]:
-        assert _info_of(tmp_path / platform.replace("/", "-"), monkeypatch, info={"platform": platform})
+        if platform != signing.host_platform():
+            with pytest.raises(signing.SignatureError, match="platform"):
+                _info_of(tmp_path / platform.replace("/", "-"), monkeypatch, info={"platform": platform})
 
 
 BAD_INFO = {
@@ -460,14 +466,6 @@ def test_an_answer_that_is_not_the_info_object(config, text, tmp_path, monkeypat
     assert text in str(e.value) and "\n" not in str(e.value) and "\x1b" not in str(e.value)
 
 
-def test_info_passes_the_scan_roots(tmp_path, monkeypatch):
-    program, digest = fake_signer.make(tmp_path / "repo" / "bin")
-    _located(monkeypatch, program, digest)
-    with pytest.raises(signing.SignatureError, match="inside the scanned"):
-        signing.signer_info((str(tmp_path / "repo"),))
-    assert signing.signer_info((str(tmp_path / "other"),))
-
-
 # --- the list of builds ---------------------------------------------------------------------------------
 def test_builds_is_the_file_of_the_package():
     builds = signing.builds()
@@ -505,3 +503,123 @@ def test_the_real_program_runs_from_the_copy_too(real_signer, tmp_path, monkeypa
     _no_memfd(monkeypatch)
     assert signing.signer_info() == real_signer
     assert list(tmp.iterdir()) == []
+
+
+# --- findings of the review ---------------------------------------------------------------------------
+def test_a_named_pipe_at_the_program_path_does_not_block(tmp_path):
+    """A FIFO blocks an open for reading until a writer comes (CWE-400). The open must not wait."""
+    import threading
+
+    fifo = tmp_path / "asclepius-signer"
+    os.mkfifo(fifo, 0o755)
+    result = []
+
+    def call():
+        try:
+            _signerexec.verified_bytes(fifo, "a" * 64)
+        except signing.SignatureError as e:
+            result.append(str(e))
+
+    thread = threading.Thread(target=call, daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive(), "verified_bytes waits on a named pipe"
+    assert result and "not a regular file" in result[0]
+
+
+def test_a_sticky_directory_of_another_user_is_refused(tmp_path, monkeypatch):
+    """Mode 1777 is accepted only when the directory belongs to the user or to root: the owner of a
+    sticky directory can rename each entry."""
+    program, digest = fake_signer.make(tmp_path / "shared")
+    program.parent.chmod(0o1777)
+    assert _signerexec.verified_bytes(program, digest)
+    real_stat = os.stat
+
+    def other_owner(path, *args, **kwargs):
+        result = real_stat(path, *args, **kwargs)
+        if Path(os.fspath(path)) == program.parent:
+            values = list(result)
+            values[stat.ST_UID] = os.geteuid() + 4242
+            return os.stat_result(values)
+        return result
+
+    monkeypatch.setattr(os, "stat", other_owner)
+    with pytest.raises(signing.SignatureError, match="owner"):
+        _signerexec.verified_bytes(program, digest)
+
+
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_bytes_that_are_not_a_program_are_one_line_from_memory_too(tmp_path):
+    with pytest.raises(signing.SignatureError, match="cannot start the signer program"):
+        _signerexec.run_program(b"this is not a program", ["info"], b"")
+
+
+def test_a_temporary_directory_that_cannot_be_written_is_one_line(tmp_path, monkeypatch):
+    """A hardened machine: no run from memory, and a temporary directory that is read-only or full.
+    Python tries other directories when TMPDIR cannot be written, so the tests refuse at the call."""
+    import tempfile
+
+    program, _ = fake_signer.make(tmp_path / "bin")
+    tmp = _private_tmp(tmp_path, monkeypatch)
+    _no_memfd(monkeypatch)
+    real_mkdtemp = tempfile.mkdtemp
+
+    def refuse(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(tempfile, "mkdtemp", refuse)
+    for run in (lambda: _signerexec.run_program(program.read_bytes(), ["info"], b""),
+                lambda: _signerexec.private_directory("x-")):
+        with pytest.raises(signing.SignatureError) as e:
+            run()
+        assert str(tmp) in str(e.value) and "TMPDIR" in str(e.value) and "\n" not in str(e.value)
+
+    def read_only(*args, **kwargs):               # the directory exists and no file can be made in it
+        made = real_mkdtemp(*args, **kwargs)
+        os.chmod(made, 0o500)
+        return made
+
+    monkeypatch.setattr(tempfile, "mkdtemp", read_only)
+    with pytest.raises(signing.SignatureError) as e:
+        _signerexec.run_program(program.read_bytes(), ["info"], b"")
+    assert str(tmp) in str(e.value) and "TMPDIR" in str(e.value)
+    for left in tmp.iterdir():
+        left.chmod(0o700)
+        left.rmdir()
+
+
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_the_memory_copy_is_sealed_and_private_to_the_one_child(tmp_path, monkeypatch):
+    """The bytes that run are the bytes that the tool hashed: no process can write the memory file, and
+    no other child of the tool gets its descriptor."""
+    program, _ = fake_signer.make(tmp_path)
+    real_run = subprocess.run
+    seen = {}
+
+    def watch(argv, **kwargs):
+        fd = int(argv[0].rsplit("/", 1)[1])
+        seen["inheritable"] = os.get_inheritable(fd)
+        try:
+            os.write(fd, b"x")
+            seen["write"] = "allowed"
+        except OSError as e:
+            seen["write"] = e.errno
+        try:
+            os.ftruncate(fd, 0)
+            seen["truncate"] = "allowed"
+        except OSError as e:
+            seen["truncate"] = e.errno
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", watch)
+    assert _signerexec.run_program(program.read_bytes(), ["info"], b"")[0] == 0
+    import errno
+
+    assert seen == {"inheritable": False, "write": errno.EPERM, "truncate": errno.EPERM}
+
+
+def test_no_function_takes_a_scan_root():
+    """The tool can be installed inside the tree that it scans (a virtual environment in the project
+    directory, a CI workspace). The digest decides which file runs, not the place of the file."""
+    for function in (signing.signer_info, signing.sign, signing.verify, _signerexec.verified_bytes):
+        assert "scan_roots" not in inspect.signature(function).parameters, function.__name__

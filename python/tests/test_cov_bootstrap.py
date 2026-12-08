@@ -171,7 +171,7 @@ def test_signature_status_fails_closed_from_extracted_binary_data(monkeypatch, t
     assert packs._BUNDLED_DATA_OVERRIDE is not None
     pack = packs.resolve_pack("pq-readiness")
     assert packs._BUNDLED_DATA_OVERRIDE in pack.parents   # resolved from the extracted dir
-    ok, why = cli._signature_status(pack, None, ())
+    ok, why = cli._signature_status(pack, None)
     assert ok is False and "no trust key" in why
 
 
