@@ -337,33 +337,39 @@ def _not_accepted(path: Path, reason: str, what: str) -> int:
     return 1
 
 
-def _is_rule_pack(path: Path) -> bool:
-    """True when the file is a rule pack that a scan can use: it loads, it has rules, and it has no
-    top-level key that a pack does not have. The last check does not depend on the optional schema
-    library: a statement with the keys of a pack added to it is not a pack."""
+def _pack_keys() -> frozenset[str]:
+    """The top-level keys of a rule pack, from the schema that ships with the tool. Never from the
+    file that ASCLEPIUS_SCHEMA names: a setting of the environment must not widen what a pack is."""
+    schema = packs.bundled_packs_dir().parent / "pack.schema.json"
+    return frozenset(json.loads(schema.read_text(encoding="utf-8"))["properties"])
+
+
+def _is_rule_pack(data: bytes) -> bool:
+    """True when the bytes are a rule pack that a scan can use: they load, the pack has rules, and it
+    has no top-level key that a pack does not have. The last check does not depend on the optional
+    schema library: a statement with the keys of a pack added to it is not a pack."""
     try:
-        pack = packs.load_pack(path)
-        raw = packs.safe_load_yaml(path.read_text(encoding="utf-8"))
-        schema = packs.find_schema_path()
-        allowed = set(json.loads(schema.read_text(encoding="utf-8"))["properties"]) if schema else set()
+        raw = packs.safe_load_yaml(data.decode("utf-8"))
+        pack = packs.from_dict(raw)
+        allowed = _pack_keys()
     except (packs.PackError, OSError, ValueError):
         return False
-    return (isinstance(raw, dict) and bool(allowed) and set(raw) <= allowed
+    return (isinstance(raw, dict) and set(raw) <= allowed
             and bool(pack.crypto_rules or pack.crypto_dependencies or pack.config_algorithms))
 
 
-def _statement_of(path: Path) -> dict | None:
-    """The file as a signed statement of this tool, or None for each other file."""
+def _statement_of(data: bytes) -> dict | None:
+    """The bytes as a signed statement of this tool, or None for each other content."""
     try:
-        doc = json.loads(path.read_bytes())
-    except (OSError, ValueError, RecursionError):
+        doc = json.loads(data)
+    except (ValueError, RecursionError):
         return None
     return doc if isinstance(doc, dict) and doc.get("type") == "pq-readiness-attestation" else None
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    # `verify` checks a signature over ANY file (a pack or an attestation): a file path first, then a
-    # pack id. It loads no rules from the file, so the working directory is safe here.
+    # `verify` checks the signature of a statement or of a rule pack: a file path first, then a pack
+    # id. It runs no rule from the file, so the working directory is safe here.
     pack_path = Path(args.pack)
     if not pack_path.is_file():
         try:
@@ -379,8 +385,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if not sig_path.is_file():
         print(f"FAIL: no signature at {sig_path}", file=sys.stderr)
         return 1
+    # ONE read of the file (CWE-367). The signature is checked over these bytes, and each later
+    # step judges these bytes: a file that changes during the run is not judged on unsigned text.
+    data = pack_path.read_bytes()
     try:
-        ok = signing.verify(pub, pack_path.read_bytes(), sig_path.read_bytes())
+        ok = signing.verify(pub, data, sig_path.read_bytes())
     except signing.SignatureError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -388,16 +397,16 @@ def cmd_verify(args: argparse.Namespace) -> int:
         print(f"FAIL: {pack_path} — INVALID signature", file=sys.stderr)
         return 1
     if args.cbom:  # only AFTER the signature holds: an unsigned hash proves nothing
-        code = _check_cbom(pack_path, Path(args.cbom))
+        code = _check_cbom(pack_path, data, Path(args.cbom))
         if code:
             return code
     # The signature holds. Now the CONTENT decides what the file is, and the file does not choose its
     # own rule: a statement that this version accepts, or a rule pack. Each other file is not
     # accepted, so a statement with a changed `type` field cannot pass as "some signed file".
-    statement = _statement_of(pack_path)
+    statement = _statement_of(data)
     if statement is not None:
         return _verify_statement(pack_path, statement, dev_allowed=_dev_allowed(), cbom=args.cbom)
-    if not _is_rule_pack(pack_path):
+    if not _is_rule_pack(data):
         return _not_accepted(pack_path, "this file is not a rule pack and not a statement that this version "
                                         "accepts", "file")
     print(f"OK: {pack_path} — valid {signing.ALGORITHM} signature"
@@ -405,10 +414,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
-def _check_cbom(attestation_path: Path, cbom_path: Path) -> int:
-    """0 when `cbom_path` is the inventory the (already signature-checked) attestation seals."""
+def _check_cbom(attestation_path: Path, data: bytes, cbom_path: Path) -> int:
+    """0 when `cbom_path` is the inventory that the attestation seals. `data`: the bytes of the
+    attestation that the signature was checked over."""
     try:
-        doc = json.loads(attestation_path.read_bytes())
+        doc = json.loads(data)
     except (ValueError, RecursionError):
         doc = None
     if not isinstance(doc, dict) or doc.get("type") != "pq-readiness-attestation":
