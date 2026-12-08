@@ -27,14 +27,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Named images, not `ubuntu-latest` or `macos-latest`: such a label moves to a new image with
+          # no change in this repository. docs/standards/cmvp-5581-go-cryptographic-module.md says
+          # where the security policy lists each of these environments.
           - platform: linux/amd64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             artifact: signer-linux-amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
             artifact: signer-linux-arm64
           - platform: darwin/arm64
-            runner: macos-latest
+            runner: macos-15
             artifact: signer-darwin-arm64
     runs-on: ${{ matrix.runner }}
     env:
@@ -135,6 +138,8 @@ jobs:
     env:
       ASCLEPIUS_REQUIRE_SIGNER: "1"   # the signing tests must run with the real program, never skip
       ASCLEPIUS_REQUIRE_NODE: "1"     # the JavaScript tests must run, never skip
+      ASCLEPIUS_REQUIRE_GO: "1"       # the tests that build and run the real signer must run, never skip
+      GOTOOLCHAIN: local
     defaults:
       run:
         working-directory: python
@@ -154,6 +159,9 @@ jobs:
           name: signer-linux-amd64
           path: python/src/asclepius/_bin
       - run: chmod 755 src/asclepius/_bin/asclepius-signer
+      # The pinned Go, for the tests that build the real signer and attack its build script.
+      - name: Go from go.dev, with its checksum
+        run: sh ../scripts/install-go.sh "$RUNNER_TEMP/goroot" >> "$GITHUB_PATH"
       - run: uv sync --locked --all-extras
       - name: ruff
         run: uv run ruff check .

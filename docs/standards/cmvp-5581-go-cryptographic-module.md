@@ -115,6 +115,19 @@ Examples of the operational environments of those three builds:
 | Apple macOS 12, 13, 14, 15 and 26, Apple M series | Table 4, vendor-affirmed | 18 |
 | Ubuntu 24.04, Ubuntu 26.04, Alpine Linux v3.22 (or later), Generic ARM64 / AMD64 platform | Table 4, vendor-affirmed | 23 |
 
+Where the project builds and runs the program. The CI workflow names each image. It does not use a
+label such as `ubuntu-latest`, which moves to a new image with no change in the repository.
+
+| Platform | Image of the runner | Where the policy lists that environment |
+|---|---|---|
+| `linux/amd64` | `ubuntu-24.04` | Table 4, vendor-affirmed: "Ubuntu 24.04", "Generic ARM64 / AMD64 platform", page 23 |
+| `linux/arm64` | `ubuntu-24.04-arm` | Table 4, vendor-affirmed: "Ubuntu 24.04", "Generic ARM64 / AMD64 platform", page 23 |
+| `darwin/arm64` | `macos-15` | Table 4, vendor-affirmed: "Apple macOS 15", "Apple M series", page 18 |
+
+Table 3 has tested rows for Ubuntu 24.04 and for Apple macOS 15. Those rows name a hardware model
+and, for Ubuntu, a hypervisor (ESXi 9.0). A hosted runner is not that hardware. So the rows of
+Table 4 are the ones that fit a runner.
+
 Tables 3 and 4 are the complete lists. Page 24, below Table 4:
 
 > CMVP makes no statement as to the correct operation of the module or the security strengths of the generated keys when so ported if the specific operational environment is not listed on the validation certificate.

@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -337,7 +338,7 @@ def test_a_pull_request_runs_one_macos_test_job_and_main_runs_each():
     assert sorted(_names(job, "pull_request")) == sorted(
         [f"test py{p} / ubuntu-latest" for p in ("3.9", "3.12", "3.14")] + ["test py3.12 / macos-latest"])
     assert sorted(_names(job, "push")) == sorted(n for n in PYTHON_JOBS if n.startswith("test py"))
-    assert "macos-latest" in {row["runner"] for row in _ci()["signer"]["strategy"]["matrix"]["include"]}
+    assert "macos-15" in {row["runner"] for row in _ci()["signer"]["strategy"]["matrix"]["include"]}
     assert "if" not in _ci()["signer"]
     text = " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
     assert ("A pull request runs the tests on Linux with each Python version, and on macOS with Python 3.12. "
@@ -378,7 +379,13 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     assert sorted(_names(job)) == sorted(f"signer ({p})" for p in PLATFORMS)
     rows = {row["platform"]: row for row in job["strategy"]["matrix"]["include"]}
     assert {p: rows[p]["artifact"] for p in rows} == {p: f"signer-{a}" for p, a in PLATFORMS.items()}
-    assert len({row["runner"] for row in rows.values()}) == 3         # each platform on its own runner
+    # each platform on its own runner, and each runner a NAMED image: a label such as ubuntu-latest moves
+    # to a new image with no change in the repository, and the record of the certificate names the image
+    runners = {p: rows[p]["runner"] for p in rows}
+    assert runners == {"linux/amd64": "ubuntu-24.04", "linux/arm64": "ubuntu-24.04-arm", "darwin/arm64": "macos-15"}
+    record = (ROOT / "docs" / "standards" / "cmvp-5581-go-cryptographic-module.md").read_text()
+    for platform, runner in runners.items():
+        assert f"| `{platform}` | `{runner}` |" in record, runner
     assert job["runs-on"] == "${{ matrix.runner }}" and job["strategy"]["fail-fast"] is False
     assert job["env"] == {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": ""}
     steps = {s["name"]: s for s in job["steps"] if "name" in s}
@@ -467,15 +474,47 @@ def _pinned_go() -> bool:
     return len(version) > 2 and version[2] == f"go{GO_VERSION}"
 
 
-needs_go = pytest.mark.skipif(not _pinned_go(), reason=f"go{GO_VERSION} is not on PATH")
+@pytest.fixture(scope="module")
+def pinned_go():
+    """The tests below build and run the real program. Without the pinned Go they skip. CI sets
+    ASCLEPIUS_REQUIRE_GO=1 in the coverage job: there an absent Go fails them, it does not skip."""
+    if _pinned_go():
+        return
+    if os.environ.get("ASCLEPIUS_REQUIRE_GO") == "1":
+        pytest.fail(f"ASCLEPIUS_REQUIRE_GO=1 and go{GO_VERSION} is not on PATH")
+    pytest.skip(f"go{GO_VERSION} is not on PATH")
+
+
+needs_go = pytest.mark.usefixtures("pinned_go")
 
 
 @pytest.fixture(scope="module")
-def dev_program(tmp_path_factory):
+def dev_program(pinned_go, tmp_path_factory):
     out = tmp_path_factory.mktemp("signer")
     result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), "--dev", str(out)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return out / "asclepius-signer"
+
+
+def test_an_absent_go_fails_where_ci_requires_it(tmp_path):
+    """The rule of the fixture above, run for real: a copy of one test in a new pytest process."""
+    environ = {**os.environ, "PATH": str(tmp_path), "ASCLEPIUS_REQUIRE_GO": "1"}
+    args = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-cov", str(Path(__file__)),
+            "-k", "test_check_signer_passes_the_real_program"]
+    required = subprocess.run(args, capture_output=True, text=True, env=environ, cwd=tmp_path)
+    assert required.returncode == 1 and "ASCLEPIUS_REQUIRE_GO=1" in required.stdout, required.stdout
+    environ.pop("ASCLEPIUS_REQUIRE_GO")
+    optional = subprocess.run(args, capture_output=True, text=True, env=environ, cwd=tmp_path)
+    assert optional.returncode == 0 and "1 skipped" in optional.stdout, optional.stdout
+
+
+def test_the_coverage_job_has_the_pinned_go_and_requires_it():
+    job = _ci()["quality"]
+    assert job["name"] == "lint + types + coverage"
+    assert job["env"]["ASCLEPIUS_REQUIRE_GO"] == "1" and job["env"]["GOTOOLCHAIN"] == "local"
+    runs = [s.get("run", "") for s in job["steps"]]
+    install = next(i for i, r in enumerate(runs) if "scripts/install-go.sh" in r)
+    assert install < next(i for i, r in enumerate(runs) if "pytest" in r)
 
 
 @needs_go
