@@ -45,7 +45,7 @@ def _group(findings: list[Finding], scorer: Scorer | None = None) -> tuple[list[
         if f.category == "quantum-dependency":
             deps.append(f)
             continue
-        if f.category not in _SEV_ORDER or finding_relevance(f.location, f.detail) not in ACTIONABLE_RELEVANCE:
+        if f.category not in _SEV_ORDER or not _actionable(f):
             continue
         m = mit.mitigation_for(f.detail)
         if m is None:
@@ -110,6 +110,14 @@ _CORE_KEYS = ("tool", "type", "version", "path", "framework", "risk_inputs", "pr
 _NO_SCORE = "no score (weakened)"
 
 
+def _actionable(f: Finding) -> bool:
+    """A plan item: live crypto that a person can change. The kind of file must be source, a key or
+    certificate, or a settings file, AND the match must be high confidence. A low-confidence match is
+    a comment, a docstring or prose: the review of 2026-12-08 found 88 of 88 such matches in source
+    code were not live cryptography. It stays in the plan as a mention."""
+    return f.confidence != "low" and finding_relevance(f.location, f.detail) in ACTIONABLE_RELEVANCE
+
+
 def _pairs(findings: list[Finding]) -> list[dict]:
     return [{"detail": _clean(f.detail), "location": _clean(f.location)} for f in findings]
 
@@ -119,8 +127,7 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
     """The migration plan as data: the source of migration.json, MIGRATION_PLAN.md and scaffold/."""
     scorer = scorer or Scorer()
     fams, deps = _group(findings, scorer)
-    mentions = sum(1 for f in findings if f.category in _SEV_ORDER
-                   and finding_relevance(f.location, f.detail) not in ACTIONABLE_RELEVANCE)
+    mentions = sum(1 for f in findings if f.category in _SEV_ORDER and not _actionable(f))
     omb = bool(frameworks.migration_sections(framework)) and inventory is not None
     tls = sorted((f for f in findings if f.detail.startswith("TLS: ")), key=lambda f: f.location)
     return complete({
