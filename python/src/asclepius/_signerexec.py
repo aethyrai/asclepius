@@ -25,9 +25,11 @@ from __future__ import annotations
 import errno
 import hashlib
 import os
+import platform
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -39,6 +41,11 @@ MAX_PROGRAM_BYTES = 64 * 1024 * 1024
 # shrink, grow and write.
 _F_ADD_SEALS = 1033
 _SEALS = 0x0001 | 0x0002 | 0x0004 | 0x0008
+# The flags of memfd_create (linux/memfd.h): close-on-exec, and "this file can be sealed". And the
+# number of the system call on the two Linux machines that have a signer program.
+_MFD_CLOEXEC = 0x0001
+_MFD_ALLOW_SEALING = 0x0002
+_MEMFD_CREATE_SYSCALL = {"x86_64": 319, "amd64": 319, "aarch64": 279, "arm64": 279}
 TIMEOUT_SECONDS = 120.0
 
 
@@ -103,6 +110,34 @@ def _run(argv: list[str], stdin: bytes, timeout: float, pass_fds: tuple[int, ...
     return done.returncode, done.stdout, done.stderr
 
 
+def _memfd_by_syscall(flags: int) -> int | None:
+    """`memfd_create` through the C library, for a Python that has no `os.memfd_create` (the function
+    is in `os` only when the C library of the Python BUILD had it). None: not this kind of machine."""
+    number = _MEMFD_CREATE_SYSCALL.get(platform.machine().lower())
+    if number is None:
+        return None
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.syscall(number, b"asclepius-signer", flags)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "memfd_create failed")
+    return int(fd)
+
+
+def _memory_file() -> int | None:
+    """A new, empty memory file that can be sealed (Linux), or None when this system gives none.
+    Its descriptor is close-on-exec. The tests replace THIS function to take the way of the copy."""
+    if sys.platform != "linux":
+        return None
+    flags = _MFD_CLOEXEC | _MFD_ALLOW_SEALING
+    create = getattr(os, "memfd_create", None)
+    try:
+        return create("asclepius-signer", flags) if create is not None else _memfd_by_syscall(flags)
+    except OSError:
+        return None
+
+
 def _from_memory(program: bytes, args: list[str], stdin: bytes, timeout: float) -> tuple[int, bytes, bytes] | None:
     """Run the bytes from memory (Linux). None: this system cannot, and the caller uses a copy.
 
@@ -110,15 +145,11 @@ def _from_memory(program: bytes, args: list[str], stdin: bytes, timeout: float) 
     that run are the bytes that the tool hashed. Its descriptor is close-on-exec: only the one child
     gets it (`pass_fds`).
     """
-    create = getattr(os, "memfd_create", None)
-    if create is None:
+    fd = _memory_file()
+    if fd is None:
         return None
-    import fcntl  # POSIX only. A system with memfd_create has it.
+    import fcntl  # POSIX only. A system with a memory file has it.
 
-    try:
-        fd = create("asclepius-signer", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-    except OSError:
-        return None
     try:
         try:
             with os.fdopen(os.dup(fd), "wb") as f:
@@ -163,7 +194,8 @@ def run_program(program: bytes, args: list[str], stdin: bytes,
             if e.errno == errno.EACCES:
                 raise SignatureError(
                     f"the temporary directory {os.path.dirname(directory)} does not allow programs to run "
-                    f"(noexec): set TMPDIR to a directory that does") from e
+                    f"(noexec), and this system gave no way to run the signer from memory: set TMPDIR to a "
+                    f"directory that allows programs to run") from e
             raise SignatureError(f"cannot start the signer program: {e.strerror or e}") from e
     finally:
         shutil.rmtree(directory, ignore_errors=True)
