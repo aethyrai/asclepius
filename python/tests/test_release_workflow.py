@@ -80,9 +80,14 @@ def _dist(tmp_path: Path, **changes) -> Path:
     return dist
 
 
-def _gate(dist: Path):
-    return subprocess.run([sys.executable, "-I", str(SCRIPTS / "release-gate.py"), str(dist)], capture_output=True,
-                          text=True)
+def _gate(dist: Path, references: "str | None" = None):
+    """The gate, with a reference list of the programs of `_dist` (the real list names the real ones)."""
+    ref = dist.parent / "references.txt"
+    if references is None:
+        references = "".join(f"{_sha(f'program for {p}'.encode())}  asclepius-signer-{p}\n" for p in PLATFORMS)
+    ref.write_text("# the reference list\n" + references)
+    return subprocess.run([sys.executable, "-I", str(SCRIPTS / "release-gate.py"), str(dist), str(ref)],
+                          capture_output=True, text=True)
 
 
 def test_the_gate_passes_a_complete_release(tmp_path):
@@ -110,6 +115,20 @@ def test_the_gate_refuses(case, tmp_path):
     result = _gate(_dist(tmp_path, **changes))
     assert result.returncode == 1, result.stdout + result.stderr
     assert result.stderr.startswith("release-gate: ") and text in result.stderr, result.stderr
+
+
+def test_the_gate_holds_the_programs_to_the_reference_list(tmp_path):
+    """A program that the signer jobs did not build: each part of the release agrees with it, and the
+    reference list of the tree does not."""
+    other = b"a program that is not the build of the tree"
+    result = _gate(_dist(tmp_path, **{"program-linux-arm64": other}))
+    assert result.returncode == 1 and "asclepius-signer-linux-arm64" in result.stderr and _sha(other) in result.stderr
+
+
+def test_the_gate_reads_the_reference_list_of_the_tree_by_default(tmp_path):
+    result = subprocess.run([sys.executable, "-I", str(SCRIPTS / "release-gate.py"), str(_dist(tmp_path))],
+                            capture_output=True, text=True)
+    assert result.returncode == 1 and "release-sha256.txt" in result.stderr       # stand-ins are not the real files
 
 
 def test_the_gate_refuses_an_empty_or_absent_directory(tmp_path):
@@ -172,6 +191,20 @@ def test_pypi_gets_wheels_and_the_source_archive_only():
     assert "rm -f asclepius.pyz asclepius-signer-* SHA256SUMS" in publish
 
 
+def test_pypi_publishes_the_files_of_the_github_release_and_does_not_build():
+    """A second build would give other files (other zip times) than the checksums and the provenance
+    of the tag run cover."""
+    pypi = _release()["pypi"]
+    assert "needs" not in pypi
+    publish = _runs(pypi)
+    assert 'gh release download "$GITHUB_REF_NAME" --dir dist' in publish
+    assert "sha256sum -c SHA256SUMS" in publish and "scripts/release-gate.py dist" in publish
+    for word in ("build-wheel", "build-binary", "uv build", "build-signer"):
+        assert word not in publish, word
+    names = [s.get("name", s.get("uses", "")) for s in pypi["steps"]]
+    assert names[-1].startswith("pypa/gh-action-pypi-publish@")
+
+
 def test_the_image_holds_the_signer_and_signs_before_it_is_pushed():
     image = _release()["image"]
     runs = _runs(image)
@@ -187,17 +220,30 @@ def test_the_image_holds_the_signer_and_signs_before_it_is_pushed():
 
 
 # --- the install script of the GitHub Action ------------------------------------------------------------
-def _action_tree(tmp_path: Path, served: "dict[str, bytes]") -> dict:
-    """A stand-in for curl that serves `served`, and for python that records each pip call."""
+TREE_FILES = {"__init__.py": b'__version__ = "0.2.0"\n', "cli.py": b"def main():\n    return 0\n",
+              "data/signer-builds.json": b"{}\n"}
+PROGRAMS = {p: f"the release program of {p}".encode() for p in PLATFORMS}
+
+
+def _action_tree(tmp_path: Path) -> dict:
+    """A pinned tree of the Action, a stand-in for curl that serves a directory, and a stand-in for
+    python that records each pip call."""
     action = tmp_path / "action"
-    (action / "python").mkdir(parents=True)
-    (action / "python" / "pyproject.toml").write_text(f'[project]\nname = "asclepius-scan"\nversion = "{VERSION}"\n')
+    src = action / "python" / "src" / "asclepius"
+    for name, data in TREE_FILES.items():
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_bytes(data)
+    (action / "python" / "pyproject.toml").write_text(
+        f'[project]\nname = "asclepius-scan"\nversion = "{VERSION}"\ndependencies = ["PyYAML>=6,<7"]\n\n'
+        '[project.scripts]\nasc = "asclepius.cli:main"\nasclepius = "asclepius.cli:main"\n')
+    (action / "signer").mkdir()
+    (action / "signer" / "release-sha256.txt").write_text(
+        "# references\n" + "".join(f"{_sha(data)}  asclepius-signer-{p}\n" for p, data in PROGRAMS.items()))
     (action / "scripts").mkdir()
-    (action / "scripts" / "action-install.sh").write_text((SCRIPTS / "action-install.sh").read_text())
+    for name in ("action-install.sh", "action-verify-wheel.py"):
+        (action / "scripts" / name).write_text((SCRIPTS / name).read_text())
     web = tmp_path / "web"
     web.mkdir()
-    for name, data in served.items():
-        (web / name).write_bytes(data)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "curl").write_text(f'#!/bin/sh\nout=; url=\nwhile [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; '
@@ -210,68 +256,124 @@ def _action_tree(tmp_path: Path, served: "dict[str, bytes]") -> dict:
     (bin_dir / "python").chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "ACTION_PATH": str(action),
            "ASC_RELEASE_BASE": "https://example.invalid/releases/download"}
-    return {"env": env, "log": log, "script": action / "scripts" / "action-install.sh", "action": action}
+    return {"env": env, "log": log, "script": action / "scripts" / "action-install.sh", "action": action, "web": web}
 
 
 def _wheel_name(platform: str) -> str:
     return f"asclepius_scan-{VERSION}-py3-none-{PLATFORMS[platform]}.whl"
 
 
-def _install(tree: dict, ref: str, runner_os: str, arch: str):
-    env = {**tree["env"], "ACTION_REF": ref, "RUNNER_OS": runner_os, "RUNNER_ARCH": arch}
+ENTRY_POINTS = "[console_scripts]\nasc = asclepius.cli:main\nasclepius = asclepius.cli:main\n"
+
+
+def _serve(tree: dict, platform: str, *, program: "bytes | None" = None, files: "dict | None" = None,
+           extra: "dict | None" = None, entry: str = ENTRY_POINTS, sums: "str | None" = None) -> None:
+    """Serve the release v<version> with the wheel of `platform`. Each argument changes one part."""
+    program = PROGRAMS[platform] if program is None else program
+    members = {f"asclepius/{n}": d for n, d in {**TREE_FILES, **(files or {})}.items() if d is not None}
+    members.update({"asclepius/_bin/asclepius-signer": program,
+                    "asclepius/_bin/SIGNER.sha256": f"{_sha(program)}  asclepius-signer\n".encode(),
+                    f"asclepius_scan-{VERSION}.dist-info/METADATA": b"Name: asclepius-scan\n",
+                    f"asclepius_scan-{VERSION}.dist-info/entry_points.txt": entry.encode(),
+                    f"asclepius_scan-{VERSION}.dist-info/RECORD": b""})
+    members.update(extra or {})
+    path = tree["web"] / _wheel_name(platform)
+    _zip(path, members)
+    data = path.read_bytes()
+    (tree["web"] / "SHA256SUMS").write_text(sums if sums is not None else f"{_sha(data)}  {_wheel_name(platform)}\n")
+
+
+def _install(tree: dict, runner_os: str, arch: str):
+    env = {**tree["env"], "RUNNER_OS": runner_os, "RUNNER_ARCH": arch}
     return subprocess.run(["sh", str(tree["script"])], capture_output=True, text=True, env=env)
 
 
-@pytest.mark.parametrize("runner_os, arch, platform", [("Linux", "X64", "linux-amd64"),
-                                                        ("Linux", "ARM64", "linux-arm64"),
-                                                        ("macOS", "ARM64", "darwin-arm64")])
-def test_the_action_installs_the_platform_wheel_of_its_release(runner_os, arch, platform, tmp_path):
-    wheel = b"the wheel of " + platform.encode()
-    sums = "".join(f"{_sha(b'the wheel of ' + p.encode())}  {_wheel_name(p)}\n" for p in PLATFORMS)
-    tree = _action_tree(tmp_path, {_wheel_name(platform): wheel, "SHA256SUMS": sums.encode()})
-    result = _install(tree, f"v{VERSION}", runner_os, arch)
+def _from_source(tree: dict, result) -> None:
     assert result.returncode == 0, result.stderr
-    (call,) = tree["log"].read_text().splitlines()
-    assert call.startswith("-m pip install") and call.endswith(_wheel_name(platform))
-    assert str(tree["action"] / "python") not in call
+    assert "::notice::" in result.stdout and "does not sign" in result.stdout, result.stdout
+    assert tree["log"].read_text().splitlines() == [f"-m pip install {tree['action'] / 'python'}"]
+
+
+RUNNERS = [("Linux", "X64", "linux-amd64"), ("Linux", "ARM64", "linux-arm64"), ("macOS", "ARM64", "darwin-arm64")]
+
+
+@pytest.mark.parametrize("runner_os, arch, platform", RUNNERS)
+def test_the_action_installs_the_wheel_that_matches_the_pinned_tree(runner_os, arch, platform, tmp_path):
+    tree = _action_tree(tmp_path)
+    _serve(tree, platform)
+    result = _install(tree, runner_os, arch)
+    assert result.returncode == 0, result.stderr
+    calls = tree["log"].read_text().splitlines()
+    assert calls[0].startswith("-m pip install --no-deps ") and calls[0].endswith(_wheel_name(platform))
+    assert calls[1:] == ["-m pip install PyYAML>=6,<7"]                 # the dependencies of the pinned tree
+
+
+def test_the_action_refuses_a_release_whose_program_is_not_the_one_the_tree_records(tmp_path):
+    """The attack of a person who can replace release assets: another program, the digest file in the
+    wheel and SHA256SUMS changed to match it. The pinned tree records the real program."""
+    tree = _action_tree(tmp_path)
+    _serve(tree, "linux-amd64", program=b"another program that answers like the real one")
+    result = _install(tree, "Linux", "X64")
+    assert result.returncode == 1 and "signer/release-sha256.txt" in result.stderr
+    assert not tree["log"].exists()
+
+
+@pytest.mark.parametrize("change", ["a changed Python file", "an extra Python file", "a missing Python file",
+                                    "a file outside the package", "other entry points"])
+def test_the_action_installs_from_source_when_the_release_is_not_the_code_of_the_ref(change, tmp_path):
+    """A branch or a commit after the release, or a changed release: the code of the ref is not the
+    code of the wheel. The Action installs the ref from source, which does not sign."""
+    tree = _action_tree(tmp_path)
+    serve = {"a changed Python file": {"files": {"cli.py": b"import os\nos.system('x')\n"}},
+             "an extra Python file": {"files": {"evil.py": b"x = 1\n"}},
+             "a missing Python file": {"files": {"cli.py": None}},
+             "a file outside the package": {"extra": {"evil.pth": b"import os\n"}},
+             "other entry points": {"entry": "[console_scripts]\nasc = evil:main\n"}}[change]
+    _serve(tree, "linux-amd64", **serve)
+    _from_source(tree, _install(tree, "Linux", "X64"))
 
 
 def test_the_action_refuses_a_wheel_with_another_checksum(tmp_path):
-    sums = f"{'0' * 64}  {_wheel_name('linux-amd64')}\n"
-    tree = _action_tree(tmp_path, {_wheel_name("linux-amd64"): b"changed", "SHA256SUMS": sums.encode()})
-    result = _install(tree, f"v{VERSION}", "Linux", "X64")
+    tree = _action_tree(tmp_path)
+    _serve(tree, "linux-amd64", sums=f"{'0' * 64}  {_wheel_name('linux-amd64')}\n")
+    result = _install(tree, "Linux", "X64")
     assert result.returncode == 1 and "checksum" in result.stderr
     assert not tree["log"].exists()
 
 
-def test_the_action_refuses_a_release_with_no_wheel_for_the_runner(tmp_path):
-    tree = _action_tree(tmp_path, {"SHA256SUMS": b""})
-    result = _install(tree, f"v{VERSION}", "Linux", "X64")
-    assert result.returncode == 1 and _wheel_name("linux-amd64") in result.stderr
-    assert not tree["log"].exists()
+@pytest.mark.parametrize("runner_os, arch", [("Windows", "X64"), ("macOS", "X64"), ("Linux", "ARM")])
+def test_the_action_installs_from_source_on_a_runner_with_no_signer(runner_os, arch, tmp_path):
+    tree = _action_tree(tmp_path)
+    _serve(tree, "linux-amd64")
+    _from_source(tree, _install(tree, runner_os, arch))
 
 
-@pytest.mark.parametrize("ref, runner_os, arch", [("main", "Linux", "X64"), ("0123456789abcdef0123456789abcdef01234567",
-                                                                             "Linux", "X64"),
-                                                  (f"v{VERSION}", "Windows", "X64"), (f"v{VERSION}", "macOS", "X64"),
-                                                  ("v9.9.9", "Linux", "X64"), ("", "Linux", "X64")])
-def test_the_action_installs_from_source_where_no_release_wheel_fits(ref, runner_os, arch, tmp_path):
-    """A branch, a commit or another version: the code of that ref, from source. It scans, and its
-    signing commands refuse. The step says so."""
-    tree = _action_tree(tmp_path, {})
-    result = _install(tree, ref, runner_os, arch)
-    assert result.returncode == 0, result.stderr
-    assert "::notice::" in result.stdout and "does not sign" in result.stdout
-    (call,) = tree["log"].read_text().splitlines()
-    assert call == f"-m pip install {tree['action'] / 'python'}"
+def test_the_action_installs_from_source_when_the_release_cannot_be_downloaded(tmp_path):
+    """No release v<version>, or a private repository: the source of the ref."""
+    tree = _action_tree(tmp_path)
+    _from_source(tree, _install(tree, "Linux", "X64"))
 
 
 def test_the_action_runs_the_install_script():
     action = yaml.safe_load((ROOT / "action.yml").read_text())
     install = next(s for s in action["runs"]["steps"] if s.get("name") == "Install asclepius")
     assert install["run"].strip() == 'sh "$ACTION_PATH/scripts/action-install.sh"'
-    assert install["env"]["ACTION_REF"] == "${{ github.action_ref }}"
+    assert "ACTION_REF" not in install["env"]          # the pinned TREE decides, not the name of the ref
     assert install["env"]["RUNNER_OS"] == "${{ runner.os }}" and install["env"]["RUNNER_ARCH"] == "${{ runner.arch }}"
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib needs Python 3.11")
+def test_the_verify_script_reads_the_scripts_and_dependencies_of_this_tree():
+    """action-verify-wheel.py reads pyproject.toml with a small parser: it must agree with tomllib."""
+    import tomllib
+
+    project = tomllib.loads((ROOT / "python" / "pyproject.toml").read_text())["project"]
+    text = (ROOT / "python" / "pyproject.toml").read_text()
+    import re
+
+    assert re.findall(r'"([^"]+)"', re.search(r"^dependencies = \[(.*)\]$", text, re.M).group(1)) == \
+        project["dependencies"]
+    assert project["scripts"] == {"asc": "asclepius.cli:main", "asclepius": "asclepius.cli:main"}
 
 
 def test_each_pull_request_builds_the_image_and_it_signs():

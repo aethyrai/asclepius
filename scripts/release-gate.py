@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check each file of a release before its checksums are written.
 
-    python3 scripts/release-gate.py DIST
+    python3 scripts/release-gate.py DIST [REFERENCES]
 
 DIST holds what the release ships. The gate requires, and refuses each other state:
+  - one signer program for each platform, with the SHA-256 that REFERENCES gives for it (default:
+    signer/release-sha256.txt of this tree), so the release is the build that the tree records;
   - one wheel for each platform of the signer program, and no wheel for any platform (py3-none-any);
   - in each wheel, the signer program of its platform, byte for byte the shipped program file, with
     its digest beside it;
@@ -43,10 +45,14 @@ def sha(data: bytes) -> str:
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) != 1:
-        print("usage: release-gate.py DIST", file=sys.stderr)
+    if len(argv) not in (1, 2):
+        print("usage: release-gate.py DIST [REFERENCES]", file=sys.stderr)
         sys.exit(2)
     dist = Path(argv[0])
+    reference_file = Path(argv[1]) if len(argv) == 2 else Path(__file__).resolve().parents[1] / "signer" / \
+        "release-sha256.txt"
+    references = dict(reversed(ln.split()) for ln in reference_file.read_text().splitlines()
+                      if ln.strip() and not ln.startswith("#"))
     if not dist.is_dir():
         fail(f"{dist} is not a directory")
     wheels = sorted(dist.glob("*.whl"))
@@ -58,6 +64,9 @@ def main(argv: list[str]) -> None:
         if not program_file.is_file():
             fail(f"the release has no signer program asclepius-signer-{platform}")
         programs[platform] = program_file.read_bytes()
+        if sha(programs[platform]) != references.get(f"asclepius-signer-{platform}"):
+            fail(f"asclepius-signer-{platform} has the SHA-256 {sha(programs[platform])}, and {reference_file.name} "
+                 f"gives '{references.get(f'asclepius-signer-{platform}')}'")
         matching = [w for w in wheels if w.name.endswith(f"-py3-none-{tag}.whl")]
         if len(matching) != 1:
             fail(f"the release needs one wheel with the tag {tag}, and it has {len(matching)}")
