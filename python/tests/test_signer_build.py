@@ -303,18 +303,40 @@ def _ci() -> dict:
     return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
 
 
-def _names(job: dict) -> "list[str]":
-    """The check names that a job gives: one for each row of its matrix."""
+MATRIX_OS = ("${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
+             "'[\"ubuntu-latest\", \"macos-latest\"]') }}")
+SIGNER_OF_THE_RUNNER = "${{ matrix.os == 'macos-latest' && 'signer-darwin-arm64' || 'signer-linux-amd64' }}"
+
+
+def _names(job: dict, event: str = "push") -> "list[str]":
+    """The check names that a job gives for an event: one for each row of its matrix."""
     matrix = job.get("strategy", {}).get("matrix")
     if not matrix:
         return [job["name"]]
-    rows = [{"os": o, "python": p} for o in matrix["os"] for p in matrix["python"]] if "os" in matrix \
-        else matrix["include"]
+    if "os" in matrix:
+        assert matrix["os"] == MATRIX_OS and "include" not in matrix
+        systems = ["ubuntu-latest"] if event == "pull_request" else ["ubuntu-latest", "macos-latest"]
+        rows = [{"os": o, "python": p} for o in systems for p in matrix["python"]]
+    else:
+        rows = matrix["include"]
     return [re.sub(r"\$\{\{ matrix\.(\w+) \}\}", lambda m, row=row: str(row[m.group(1)]), job["name"]) for row in rows]
 
 
 PYTHON_JOBS = ["lint + types + coverage", "native accelerator parity"] + [
     f"test py{python} / {runner}" for runner in ("ubuntu-latest", "macos-latest") for python in ("3.9", "3.12", "3.14")]
+
+
+def test_a_pull_request_runs_no_macos_test_job_and_main_runs_each():
+    """macOS minutes of a private repository count ten times. So a pull request runs the test jobs on
+    Linux, and a push to main runs them on Linux and on macOS. The signer job runs on each platform
+    for each event: it is the one run of the program on a Mac before a merge."""
+    job = _ci()["test"]
+    assert sorted(_names(job, "pull_request")) == sorted(f"test py{p} / ubuntu-latest" for p in ("3.9", "3.12", "3.14"))
+    assert sorted(_names(job, "push")) == sorted(n for n in PYTHON_JOBS if n.startswith("test py"))
+    assert "macos-latest" in {row["runner"] for row in _ci()["signer"]["strategy"]["matrix"]["include"]}
+    assert "if" not in _ci()["signer"]
+    text = " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
+    assert "A pull request runs the tests on Linux. A push to `main` runs them on Linux and on macOS." in text
 
 
 def test_ci_requires_the_signer_and_node_in_each_python_job():
@@ -335,9 +357,7 @@ def test_ci_requires_the_signer_and_node_in_each_python_job():
         assert download["with"]["path"] == "python/src/asclepius/_bin", names
         # the program of the platform of the runner: ubuntu-latest is x86-64, macos-latest is Apple silicon
         if "strategy" in job:
-            assert download["with"]["name"] == "${{ matrix.signer }}"
-            assert job["strategy"]["matrix"]["include"] == [{"os": "ubuntu-latest", "signer": "signer-linux-amd64"},
-                                                            {"os": "macos-latest", "signer": "signer-darwin-arm64"}]
+            assert download["with"]["name"] == SIGNER_OF_THE_RUNNER
         else:
             assert job["runs-on"] == "ubuntu-latest" and download["with"]["name"] == "signer-linux-amd64", names
         runs = " ".join(s.get("run", "") for s in steps)
@@ -388,7 +408,9 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
 def test_a_push_to_a_pull_request_branch_runs_the_workflow_one_time():
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     triggers = workflow[True]                       # YAML reads the key `on` as true
-    assert triggers == {"push": {"branches": ["main"]}, "pull_request": None}
+    # workflow_dispatch: a manual run of a branch. It is not a pull request event, so it runs the macOS
+    # test jobs too. That is the way to run them before a merge.
+    assert triggers == {"push": {"branches": ["main"]}, "pull_request": None, "workflow_dispatch": None}
 
 
 def test_each_action_is_pinned_to_a_commit():
