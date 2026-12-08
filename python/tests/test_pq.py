@@ -225,13 +225,11 @@ def test_status_typo_rejected_structurally():
     assert any("status" in e for e in errs)
 
 
-def test_attest_counts_safe_separately(tmp_path):
+def test_attest_counts_safe_separately(tmp_path, real_signer):
     (tmp_path / "a.py").write_text("use ML-KEM-768 and ML-DSA-65 only\n")
     sk = tmp_path / "k.sk"
     pk = tmp_path / "k.pk"
-    if cli.main(["keygen", "--secret-out", str(sk), "--public-out", str(pk)]) != 0:
-        import pytest
-        pytest.skip("signing backend (dilithium-py) not installed")
+    assert cli.main(["keygen", "--secret-out", str(sk), "--public-out", str(pk)]) == 0
     out = tmp_path / "att.json"
     assert cli.main(["attest", str(tmp_path), "--secret", str(sk), "-o", str(out)]) == 0
     att = json.loads(out.read_text())

@@ -7,7 +7,7 @@ ML-DSA-65.
 It is read-only, and it works with no network connection.
 
 ```
-pip install "asclepius-scan[verify,certs]"
+pip install "asclepius-scan[certs]"
 asc pq-scan .
 asc pq-scan . --format cbom
 asc attest . --secret k.sec --public k.pub

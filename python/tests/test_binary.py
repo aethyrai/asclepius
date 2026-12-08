@@ -159,7 +159,7 @@ def test_list_packs_empty_exits_nonzero(monkeypatch):
     assert cli.main(["list-packs"]) == 2
 
 
-# --- end-to-end (opt-in: builds a real .pyz; needs PyYAML + dilithium-py/network) ----------
+# --- end-to-end (opt-in: builds a real .pyz; needs PyYAML or the network) ----------
 @pytest.mark.skipif(os.environ.get("ASCLEPIUS_E2E") != "1", reason="opt-in: builds a real .pyz binary")
 def test_pyz_end_to_end_is_portable_and_finds_packs(tmp_path):
     import zipfile
@@ -182,11 +182,11 @@ def test_pyz_end_to_end_is_portable_and_finds_packs(tmp_path):
 
     # License notices survive the dist-info strip: ours + every bundled third-party dep (MIT).
     names = set(zipfile.ZipFile(pyz).namelist())
-    for lic in ("licenses/asclepius-LICENSE", "licenses/pyyaml-LICENSE", "licenses/dilithium_py-LICENSE"):
+    for lic in ("licenses/asclepius-LICENSE", "licenses/pyyaml-LICENSE"):
         assert lic in names, lic
-    # ML-DSA verifier is bundled, so signature checks work on a host without dilithium-py.
-    # `-S -E` keeps the host's site-packages off sys.path: the verifier must come from the archive.
-    assert "dilithium_py/ml_dsa/__init__.py" in names
+    # The archive holds no ML-DSA code. The commands that sign and verify call the signer program.
+    assert not [n for n in names if "dilithium" in n.lower()]
+    assert "asclepius/data/signer-builds.json" in names
 
     def run(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -201,24 +201,15 @@ def test_pyz_end_to_end_is_portable_and_finds_packs(tmp_path):
     r = run("pq-scan", str(scan_root), "--require-signature")
     assert r.returncode == 2 and "no trust key" in r.stderr
 
-    # A custom pack signed by the user's own key passes from the archive alone...
-    src = repo / "python" / "src" / "asclepius" / "data" / "packs"
-    custom = tmp_path / "custom.yaml"
-    custom.write_text((src / "pq-readiness.yaml").read_text())
-    assert run("keygen", "--secret-out", "k.sec", "--public-out", "k.pub").returncode == 0
-    assert run("sign", str(custom), "--secret", "k.sec").returncode == 0
-    gate = ("pq-scan", str(scan_root), "--pack", str(custom), "--require-signature", "--key", "k.pub")
-    r = run(*gate)
-    assert r.returncode == 0, r.stdout + r.stderr
-
-    # ...and still fails closed on a tampered pack.
-    custom.write_text(custom.read_text() + "\n# tampered\n")
-    r = run(*gate)
-    assert r.returncode == 2 and "INVALID" in r.stderr
+    # The binary with no signer program beside it: a scan works, and each command that signs or
+    # verifies refuses with one line and exit 2.
+    r = run("keygen", "--secret-out", "k.sec", "--public-out", "k.pub")
+    assert r.returncode == 2 and "no signer program" in r.stderr and "Traceback" not in r.stderr
+    assert not (tmp_path / "k.sec").exists()
 
 
 def test_binary_constraints_match_the_lockfile():
-    # the .pyz bundles exactly the locked PyYAML / dilithium-py (reproducible air-gapped binary)
+    # the .pyz bundles exactly the locked PyYAML (reproducible air-gapped binary)
     root = Path(__file__).resolve().parents[2]
     pins = {}
     for line in (root / "scripts" / "binary-constraints.txt").read_text().splitlines():
@@ -231,4 +222,4 @@ def test_binary_constraints_match_the_lockfile():
             name = line.split('"')[1]
         elif line.startswith("version = ") and name in pins:
             locked[name] = line.split('"')[1]
-    assert pins == locked and set(pins) == {"pyyaml", "dilithium-py"}
+    assert pins == locked and set(pins) == {"pyyaml"}      # no ML-DSA code in the archive

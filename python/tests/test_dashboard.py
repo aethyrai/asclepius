@@ -46,19 +46,17 @@ def test_dashboard_build_writes_pack_with_real_scan(tmp_path):
     assert not (out / "attestation.json").exists()
 
 
-def test_dashboard_build_signed_attestation_verifies(tmp_path):
+def test_dashboard_build_signed_attestation_verifies(tmp_path, real_signer):
     repo = _repo_with_crypto(tmp_path)
-    pub, sec = signing.keygen()
     sec_f, pub_f = tmp_path / "k.sec", tmp_path / "k.pub"
-    sec_f.write_bytes(sec)
-    pub_f.write_bytes(pub)
+    signing.keygen(sec_f, pub_f)
     out = tmp_path / "site"
     rc = cli.main(["dashboard", str(repo), "--build", str(out), "--no-open",
                    "--secret", str(sec_f), "--public", str(pub_f), "--framework", "nist-800-53"])
     assert rc == 0
     blob = (out / "attestation.json").read_bytes()
     sig = (out / "attestation.json.sig").read_bytes()
-    assert signing.verify(pub, blob, sig), "embedded attestation signature must verify"
+    assert signing.verify(pub_f, blob, sig), "embedded attestation signature must verify"
     att = json.loads(blob)
     assert att["quantum_ready"] is False
     assert att["signer"]["algorithm"] == signing.ALGORITHM
@@ -126,12 +124,10 @@ def test_panel_names_no_trust_anchor_it_never_loads():
     assert "TRUST ANCHOR" not in js and "root-ca" not in js
 
 
-def test_tampered_dashboard_attestation_fails_asc_verify(tmp_path):
+def test_tampered_dashboard_attestation_fails_asc_verify(tmp_path, real_signer):
     repo = _repo_with_crypto(tmp_path)
-    pub, sec = signing.keygen()
     sec_f, pub_f = tmp_path / "k.sec", tmp_path / "k.pub"
-    sec_f.write_bytes(sec)
-    pub_f.write_bytes(pub)
+    signing.keygen(sec_f, pub_f)
     out = tmp_path / "site"
     assert cli.main(["dashboard", str(repo), "--build", str(out), "--no-open",
                      "--secret", str(sec_f), "--public", str(pub_f)]) == 0

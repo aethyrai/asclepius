@@ -8,10 +8,8 @@
 #   scripts/build-binary.sh                 # build dist/asclepius.pyz
 #   ASC_FIND_LINKS=/path/to/wheels scripts/build-binary.sh   # offline build (no PyPI)
 #
-# Note: the BUILD needs PyYAML and dilithium-py available (from PyPI, or a local
-# wheel dir via ASC_FIND_LINKS — both are pure-Python / py3-none-any capable). The
-# resulting binary itself needs neither network nor pip: dilithium-py (ML-DSA,
-# FIPS 204) is bundled so `verify` and `attest` work air-gapped.
+# Note: the BUILD needs PyYAML available (from PyPI, or a local wheel dir via
+# ASC_FIND_LINKS). The resulting binary itself needs neither network nor pip.
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -38,21 +36,14 @@ if [ -n "${ASC_FIND_LINKS:-}" ]; then
   set -- "$@" --no-index --find-links "$ASC_FIND_LINKS"
 fi
 
-# Install the package + its runtime dep (PyYAML) + the `verify` extra (dilithium-py,
-# pure-Python ML-DSA) as real files into staging. Without dilithium-py the binary
-# would fail closed (exit 2) on `verify` / `--require-signature` on any host that
-# lacks it — i.e. exactly the air-gapped hosts the binary is for.
+# Install the package and its one runtime dependency (PyYAML) as real files into staging.
 # Pinned to python/uv.lock via scripts/binary-constraints.txt so the binary is reproducible.
-"$PY" -m pip install "$@" -c "$ROOT/scripts/binary-constraints.txt" "$ROOT/python[verify]"
-
-# Fail the build (not the air-gapped operator) if the verifier didn't land.
-if [ ! -d "$STAGE/dilithium_py" ]; then
-  echo "error: dilithium-py was not installed into the archive; signature verification would fail closed" >&2
-  exit 2
-fi
+# The archive holds no ML-DSA code: the commands that sign and verify call the signer program
+# (asclepius-signer), which is a file beside the binary.
+"$PY" -m pip install "$@" -c "$ROOT/scripts/binary-constraints.txt" "$ROOT/python"
 
 # Keep third-party license notices before the dist-info metadata is dropped below
-# (PyYAML and dilithium-py are MIT, which requires shipping their notice), plus our own.
+# (PyYAML is MIT, which requires shipping its notice), plus our own.
 mkdir -p "$STAGE/licenses"
 cp "$ROOT/LICENSE" "$STAGE/licenses/asclepius-LICENSE"
 cp "$ROOT/NOTICE" "$STAGE/licenses/asclepius-NOTICE"

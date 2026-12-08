@@ -5,17 +5,16 @@ import pytest
 
 from asclepius import cli, packs, signing
 
-pytest.importorskip("dilithium_py")
+pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 
 def _signed_copy(tmp_path):
     """Copy pq-readiness.yaml, make a keypair, sign the copy. Returns (pack, pub)."""
     pack = tmp_path / "custom.yaml"
     shutil.copy(packs._data_dir() / "packs" / "pq-readiness.yaml", pack)
-    pk, sk = signing.keygen()
     pub = tmp_path / "k.pub"
-    pub.write_bytes(pk)
-    (tmp_path / "custom.yaml.sig").write_bytes(signing.sign(sk, pack.read_bytes()))
+    signing.keygen(tmp_path / "k.sec", pub)
+    (tmp_path / "custom.yaml.sig").write_bytes(signing.sign(tmp_path / "k.sec", pack.read_bytes())[0])
     return pack, pub
 
 

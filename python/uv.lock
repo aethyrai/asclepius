@@ -39,16 +39,12 @@ schema = [
     { name = "jsonschema", version = "4.25.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
     { name = "jsonschema", version = "4.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
 ]
-verify = [
-    { name = "dilithium-py" },
-]
 
 [package.metadata]
 requires-dist = [
     { name = "cryptography", marker = "extra == 'certs'", specifier = ">=42" },
     { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42" },
     { name = "dilithium-py", marker = "extra == 'dev'", specifier = ">=1.0" },
-    { name = "dilithium-py", marker = "extra == 'verify'", specifier = ">=1.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4,<5" },
     { name = "jsonschema", marker = "extra == 'schema'", specifier = ">=4,<5" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8" },
@@ -57,7 +53,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
 ]
-provides-extras = ["schema", "verify", "certs", "dev"]
+provides-extras = ["schema", "certs", "dev"]
 
 [[package]]
 name = "ast-serialize"

@@ -29,10 +29,10 @@ dependencies = ["PyYAML>=6,<7"]
 [project.optional-dependencies]
 # Richer schema validation; without it, packs are still structurally validated.
 schema = ["jsonschema>=4,<5"]
-# Post-quantum (ML-DSA / FIPS 204) pack signature verification (pure-Python, air-gap friendly).
-verify = ["dilithium-py>=1.0"]
 # Certificate/key parsing for `asc pq-scan` (X.509 algorithm + key size).
 certs = ["cryptography>=42"]
+# dilithium-py is a TEST dependency: a second ML-DSA implementation that the tests compare with the
+# signer program (tests/test_signer_cross.py). The tool does not import it.
 dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.6", "mypy>=1.8", "jsonschema>=4,<5",
        "dilithium-py>=1.0", "cryptography>=42"]
 

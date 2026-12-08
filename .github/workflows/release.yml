@@ -191,6 +191,6 @@ jobs:
           context: .
           # with the extras: `asc attest`, `asc verify` and the certificate parser work in the image
           build-args: |
-            EXTRAS=[verify,certs]
+            EXTRAS=[certs]
           push: true
           tags: ${{ steps.tags.outputs.tags }}

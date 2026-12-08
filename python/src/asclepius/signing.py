@@ -1,27 +1,34 @@
-"""Post-quantum pack signing/verification using ML-DSA (NIST FIPS 204).
+"""ML-DSA-65 (FIPS 204) keys, signatures and signature checks, through the signer program.
 
-A pack's root of trust must outlive the tool, so the signature scheme is post-quantum:
-**ML-DSA-65** (~192-bit security). Verification is the common operation (every scan that
-opts into `--require-signature`); signing is a maintainer operation.
+The tool does no ML-DSA arithmetic. The program `asclepius-signer` (signer/, Go) does it with the Go
+Cryptographic Module v1.26.0, FIPS 140-3 certificate #5581. This module is the client: it finds the
+program (two fixed places), checks that the file is the shipped one, asks the program what it is
+(`info`), and then calls it. The tool gives the program the path of a secret key and never reads it.
 
-Backend: `dilithium-py` — pure Python, no compiled deps, air-gap friendly. It is the only backend
-today and is NOT constant-time: fine for verification (public data), but keep maintainer signing on
-a trusted, offline machine. Shipped as the optional `verify` extra (and bundled in the `.pyz`).
+No signer program (an install from the source tree, a platform with no program): each function
+raises SignatureError with the reason. A scan needs no signer.
 """
 
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import os
 import platform
 import re
+import shutil
 import sys
+import tempfile
 from importlib.resources import files
 from pathlib import Path
 
 ALGORITHM = "ML-DSA-65"
 PROGRAM = "asclepius-signer"
+SECRET_KEY_BYTES = 32            # the seed
+PUBLIC_KEY_BYTES = 1952
+SIGNATURE_BYTES = 3309
+OLD_SECRET_KEY_BYTES = 4032      # the expanded key that an earlier version wrote
 _DIGEST_FILE = "_bin/SIGNER.sha256"
 _INFO_KEYS = {"program", "program_version", "algorithm", "module", "module_version", "module_build",
               "certificate", "fips140_enabled", "release", "go_version", "platform", "ready", "reason"}
@@ -31,7 +38,7 @@ _NO_PROGRAM = (f"no signer program in this install: the commands that sign and v
 
 
 class SignatureError(Exception):
-    """No ML-DSA backend available, or a signing/verification operation failed."""
+    """The tool cannot sign or verify: no signer program, a program that is not trusted, or a refusal."""
 
 
 # --- the signer program: where it is, and what it says about itself --------------------------------
@@ -178,12 +185,6 @@ def signer_info(scan_roots: tuple[str, ...] = ()) -> dict:
     return _checked(scan_roots)[1]
 
 
-def _dilithium():
-    from dilithium_py.ml_dsa import ML_DSA_65  # type: ignore
-
-    return ML_DSA_65
-
-
 def available() -> bool:
     """True when this install has a signer program that passes each check."""
     try:
@@ -193,43 +194,98 @@ def available() -> bool:
     return True
 
 
-def _backend_available() -> bool:
+def module_block(info: dict) -> dict:
+    """The `signer.module` block of a signed statement: what the signer program said about itself."""
+    return {"name": info["module"], "version": info["module_version"], "build": info["module_build"],
+            "certificate": info["certificate"], "fips140_enabled": info["fips140_enabled"],
+            "release": info["release"], "program": f"{info['program']} {info['program_version']}",
+            "platform": info["platform"]}
+
+
+def _size(path: Path, what: str) -> int:
+    """The size of a key file. A `stat` is not a read: the tool never reads a secret key."""
     try:
-        import dilithium_py.ml_dsa  # type: ignore  # noqa: F401
-
-        return True
-    except ImportError:
-        return False
+        return os.stat(path).st_size
+    except OSError as e:
+        raise SignatureError(f"cannot read {what} {path}: {e.strerror or e}") from e
 
 
-def _require_backend():
-    if not _backend_available():
-        raise SignatureError(
-            "ML-DSA support is not installed: install asclepius with its 'verify' extra (dilithium-py), "
-            "or use the asclepius.pyz binary, which bundles it"
-        )
-    return _dilithium()
+def _refusal(code: int, err: bytes) -> SignatureError:
+    return SignatureError(_clean(err.decode("utf-8", "replace")) or f"the signer program failed with exit {code}")
 
 
-def keygen() -> tuple[bytes, bytes]:
-    """Generate an ML-DSA-65 keypair. Returns (public_key, secret_key). Maintainer op."""
-    pk, sk = _require_backend().keygen()
-    return pk, sk
+def keygen(secret_out: Path, public_out: Path) -> dict:
+    """Make an ML-DSA-65 key pair in two new files. Returns the info of the signer program.
 
-
-def sign(secret_key: bytes, message: bytes) -> bytes:
-    """Sign message bytes with an ML-DSA-65 secret key. Maintainer op."""
-    return _require_backend().sign(secret_key, message)
-
-
-def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
-    """Verify an ML-DSA-65 signature. Returns False on any verification failure.
-
-    Raises SignatureError only if no backend is installed (so callers can't silently
-    treat 'cannot verify' as 'unsigned-but-fine' — that's the fail-closed contract).
+    The program writes the files: the secret key (the 32-byte seed, mode 0600) and the public key
+    (1952 bytes). It does not replace a file, and it makes the two files or no file.
     """
-    backend = _require_backend()
+    from . import _signerexec
+
+    program, info = _checked(())
+    code, _out, err = _signerexec.run_program(
+        program, ["keygen", "--secret-out", os.fspath(secret_out), "--public-out", os.fspath(public_out)], b"")
+    if code != 0:
+        raise _refusal(code, err)
+    return info
+
+
+def sign(secret_path: Path, message: bytes, scan_roots: tuple[str, ...] = ()) -> tuple[bytes, dict]:
+    """Sign `message` with the secret key file. Returns (signature, the info of the program that signed).
+
+    The tool gives the program the PATH of the key. It does not read the key. The program gets the
+    module build that the tool checked (`--expect-build`), and its answer must carry the same info:
+    so the module that a statement names is the module that signed it.
+    """
+    from . import _signerexec
+
+    program, info = _checked(scan_roots)
+    size = _size(secret_path, "the secret key")
+    if size == OLD_SECRET_KEY_BYTES:
+        raise SignatureError(f"{secret_path}: this secret key was made by an earlier version: run `asc keygen` again")
+    if size != SECRET_KEY_BYTES:
+        raise SignatureError(f"{secret_path}: not an {ALGORITHM} key (a secret key file has {SECRET_KEY_BYTES} bytes)")
+    code, out, err = _signerexec.run_program(
+        program, ["sign", "--secret", os.fspath(secret_path), "--expect-build", info["module_build"]], message)
+    if code != 0:
+        raise _refusal(code, err)
+    wrong = SignatureError("the answer of the signer program is not a signature from the program that the tool checked")
     try:
-        return bool(backend.verify(public_key, message, signature))
-    except Exception:
+        answer = json.loads(out.decode("utf-8"))
+        encoded = answer.pop("signature")
+        if answer != info or not isinstance(encoded, str):
+            raise wrong
+        signature = base64.b64decode(encoded, validate=True)
+    except (ValueError, AttributeError, KeyError) as e:
+        raise wrong from e
+    if len(signature) != SIGNATURE_BYTES:
+        raise wrong
+    return signature, info
+
+
+def verify(public_path: Path, message: bytes, signature: bytes, scan_roots: tuple[str, ...] = ()) -> bool:
+    """True when `signature` is a valid ML-DSA-65 signature of `message` under the public key file.
+
+    False for a signature that does not fit, and for a key or a signature of the wrong size. It raises
+    SignatureError when the tool cannot verify (no signer program, a key file that it cannot read):
+    "cannot verify" never looks like "not signed, and that is fine".
+    """
+    from . import _signerexec
+
+    program, _info = _checked(scan_roots)
+    if _size(public_path, "the public key") != PUBLIC_KEY_BYTES or len(signature) != SIGNATURE_BYTES:
         return False
+    directory = tempfile.mkdtemp(prefix="asclepius-verify-")       # the signature is public data
+    try:
+        signature_file = os.path.join(directory, "signature")
+        with open(os.open(signature_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(signature)
+        code, _out, err = _signerexec.run_program(
+            program, ["verify", "--public", os.fspath(public_path), "--signature", signature_file], message)
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+    if code == 0:
+        return True
+    if code == 1:
+        return False
+    raise _refusal(code, err)

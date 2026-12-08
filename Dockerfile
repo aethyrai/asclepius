@@ -4,7 +4,7 @@
 # PQ-readiness scan of a checkout (read-only mount):
 #   docker run --rm -v "$PWD:/scan:ro" asclepius:local pq-scan /scan
 #
-# Optional extras (signature verify / cert parsing) are NOT installed by default,
+# The optional extra (certificate parsing) is NOT installed by default,
 # keeping the runtime supply chain minimal. Build with --build-arg EXTRAS to add them.
 ARG EXTRAS=""
 
@@ -30,7 +30,7 @@ LABEL org.opencontainers.image.title="asclepius" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/aethyrai/asclepius"
 COPY --from=build /dist/*.whl /tmp/
-# EXTRAS is an extras suffix like "[verify,certs]" (note: no spaces).
+# EXTRAS is an extras suffix like "[certs]" (note: no spaces).
 RUN whl=$(ls /tmp/*.whl) && pip install --no-cache-dir "${whl}${EXTRAS}" && rm -rf /tmp/*.whl
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin asclepius
 USER asclepius

@@ -116,12 +116,13 @@ def _from_memory(program: bytes, args: list[str], stdin: bytes, timeout: float) 
 
 
 def run_program(program: bytes, args: list[str], stdin: bytes,
-                timeout: float = TIMEOUT_SECONDS) -> tuple[int, bytes, bytes]:
+                timeout: float | None = None) -> tuple[int, bytes, bytes]:
     """Run the verified bytes of the signer. Returns (exit code, standard output, standard error).
 
     No shell, an empty environment, a time limit. Raises SignatureError when the program cannot start
     or does not answer in time. No copy of the program stays behind.
     """
+    timeout = TIMEOUT_SECONDS if timeout is None else timeout
     answer = _from_memory(program, args, stdin, timeout)
     if answer is not None:
         return answer

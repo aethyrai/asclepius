@@ -6,7 +6,7 @@ import pytest
 
 from asclepius import cli, packs, signing
 
-pytest.importorskip("dilithium_py")
+pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 
 def _tree(tmp_path):
@@ -74,7 +74,7 @@ def _hand_signed(tmp_path, doc, name):
     sec, pub = _keys(tmp_path)
     f = tmp_path / name
     f.write_text(doc)
-    (tmp_path / (name + ".sig")).write_bytes(signing.sign(sec.read_bytes(), f.read_bytes()))
+    (tmp_path / (name + ".sig")).write_bytes(signing.sign(sec, f.read_bytes())[0])
     return f, pub
 
 
