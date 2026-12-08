@@ -45,8 +45,9 @@ The first public release. asclepius has one job: post-quantum readiness.
   the tool refuses it, and you run `asc keygen` again. A public key and a signature keep their form.
   A statement of format "1" or "2" is not accepted by `asc verify`, and a signed file that is not a
   statement and not a rule pack is not accepted either. The extra `verify` is removed:
-  no command needs `dilithium-py`. `asc dashboard --build` with a key writes no file when the
-  signature fails.
+  no command needs `dilithium-py`, and the project no longer uses that library. The tests compare
+  the signer program with a second implementation, the `cryptography` library.
+  `asc dashboard --build` with a key writes no file when the signature fails.
 - **Control lists from primary documents.** NIST SP 800-53, NIST SP 800-171, CMMC, CNSA 2.0 and OMB
   M-26-15, each with its source.
   Technical: `frameworks.py`, `docs/standards/`.
