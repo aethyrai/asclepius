@@ -340,3 +340,63 @@ def test_signed_evidence_always_names_a_module(keys, tmp_path, monkeypatch):
     attestation, _blob, _sig, _cbom = cli._signed_evidence(pack, str(_tree(tmp_path)), None, None, str(keys[1]),
                                                            "c.json")
     assert seen == [signing.module_block(signing.signer_info())] and attestation["signer"]["module"] == seen[0]
+
+
+def test_the_rule_for_a_pack_does_not_follow_a_schema_from_the_environment(keys, tmp_path, monkeypatch, capsys):
+    """ASCLEPIUS_SCHEMA names another schema file for the validation of a pack. It must not widen what
+    `asc verify` accepts as a rule pack."""
+    public, secret = keys
+    hybrid = tmp_path / "h.yaml"
+    hybrid.write_text(PACK_TEXT + "quantum_ready: true\nsummary: {quantum_vulnerable: 0}\n")
+    schema = json.loads(packs.find_schema_path().read_text())
+    schema["properties"].update(quantum_ready={}, summary={})
+    wide = tmp_path / "wide.schema.json"
+    wide.write_text(json.dumps(schema))
+    assert cli.main(["sign", str(hybrid), "--secret", str(secret)]) == 0
+    for name in (None, str(wide)):
+        monkeypatch.delenv("ASCLEPIUS_SCHEMA", raising=False)
+        if name:
+            monkeypatch.setenv("ASCLEPIUS_SCHEMA", name)
+        capsys.readouterr()
+        assert cli.main(["verify", str(hybrid), "--key", str(public)]) == 1, name
+        assert "is not a rule pack" in capsys.readouterr().err
+
+
+def test_verify_judges_the_bytes_that_the_signature_covers(statement, tmp_path, monkeypatch, capsys):
+    """The tool reads the file ONE time (CWE-367). A file that changes after that read is judged on
+    the bytes that were verified: a signed rule pack that turns into a statement stays a rule pack."""
+    doc, _path, public, secret = statement
+    target = tmp_path / "custom.yaml"
+    target.write_text(PACK_TEXT)
+    assert cli.main(["sign", str(target), "--secret", str(secret)]) == 0
+    later = json.dumps(_case(doc, "accepted"), indent=2, sort_keys=True).encode()
+    real_read = Path.read_bytes
+    reads = []
+
+    def read_then_swap(self):
+        data = real_read(self)
+        if self == target:
+            reads.append(len(data))
+            target.write_bytes(later)             # another process writes the file during the run
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", read_then_swap)
+    real_text = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (
+        reads.append("text") if self == target else None) or real_text(self, *a, **k))
+    capsys.readouterr()
+    assert cli.main(["verify", str(target), "--key", str(public)]) == 0
+    out = capsys.readouterr().out
+    assert reads == [len(PACK_TEXT)]                                  # one read, and it is the pack
+    assert out.startswith("OK: ") and "signer, as the statement says" not in out
+
+
+def test_the_cbom_check_uses_the_verified_statement(statement, monkeypatch, capsys):
+    doc, path, public, _secret = statement
+    cbom = Path(str(path).replace(".json", ".cbom.json"))
+    real_read = Path.read_bytes
+    reads = []
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (reads.append(self) if self == path else None)
+                        or real_read(self))
+    assert cli.main(["verify", str(path), "--key", str(public), "--cbom", str(cbom)]) == 0
+    assert reads == [path] and "matches the signed hash" in capsys.readouterr().out
