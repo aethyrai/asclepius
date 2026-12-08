@@ -274,6 +274,17 @@ jobs:
             echo "::error::the tag $GITHUB_REF_NAME does not match the released package version"; exit 1; }
       - name: PyPI gets the wheels and the source archive only
         run: cd dist && rm -f asclepius.pyz asclepius-signer-* SHA256SUMS
+      # The provenance attestation of the tag run binds each file to the release workflow of this
+      # repository at this tag. A release asset that was replaced after the tag run has none: no publish.
+      - name: Each file has the provenance of the tag run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in dist/*.whl dist/*.tar.gz; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF"
+          done
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
 
   # Container image: ghcr.io/<owner>/asclepius:<version> and :latest, on a version tag. linux/amd64,

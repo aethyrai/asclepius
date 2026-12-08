@@ -203,6 +203,13 @@ def test_pypi_publishes_the_files_of_the_github_release_and_does_not_build():
         assert word not in publish, word
     names = [s.get("name", s.get("uses", "")) for s in pypi["steps"]]
     assert names[-1].startswith("pypa/gh-action-pypi-publish@")
+    # each file that goes to PyPI has the provenance of the tag run of this repository's workflow
+    provenance = next(s for s in pypi["steps"] if s.get("name") == "Each file has the provenance of the tag run")
+    assert names.index("Each file has the provenance of the tag run") == len(names) - 2
+    for text in ('gh attestation verify "$file"',
+                 '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"',
+                 '--source-ref "$GITHUB_REF"', "dist/*.whl dist/*.tar.gz"):
+        assert text in provenance["run"], text
 
 
 def test_the_image_holds_the_signer_and_signs_before_it_is_pushed():
@@ -221,7 +228,8 @@ def test_the_image_holds_the_signer_and_signs_before_it_is_pushed():
 
 # --- the install script of the GitHub Action ------------------------------------------------------------
 TREE_FILES = {"__init__.py": b'__version__ = "0.2.0"\n', "cli.py": b"def main():\n    return 0\n",
-              "data/signer-builds.json": b"{}\n"}
+              "data/signer-builds.json": b"{}\n", "data/packs/pq-readiness.yaml": b"id: pq-readiness\n",
+              "data/pack.schema.json": b"{}\n", "web/integrity.js": b"export {};\n"}
 PROGRAMS = {p: f"the release program of {p}".encode() for p in PLATFORMS}
 
 
@@ -267,7 +275,8 @@ ENTRY_POINTS = "[console_scripts]\nasc = asclepius.cli:main\nasclepius = asclepi
 
 
 def _serve(tree: dict, platform: str, *, program: "bytes | None" = None, files: "dict | None" = None,
-           extra: "dict | None" = None, entry: str = ENTRY_POINTS, sums: "str | None" = None) -> None:
+           extra: "dict | None" = None, entry: str = ENTRY_POINTS, sums: "str | None" = None,
+           duplicate: str = "") -> None:
     """Serve the release v<version> with the wheel of `platform`. Each argument changes one part."""
     program = PROGRAMS[platform] if program is None else program
     members = {f"asclepius/{n}": d for n, d in {**TREE_FILES, **(files or {})}.items() if d is not None}
@@ -279,6 +288,12 @@ def _serve(tree: dict, platform: str, *, program: "bytes | None" = None, files: 
     members.update(extra or {})
     path = tree["web"] / _wheel_name(platform)
     _zip(path, members)
+    if duplicate:                     # a changed copy of one member, after the true one
+        import warnings
+
+        with warnings.catch_warnings(), zipfile.ZipFile(path, "a") as z:
+            warnings.simplefilter("ignore", UserWarning)                # zipfile warns of the repeated name
+            z.writestr(duplicate, b"import os\n")
     data = path.read_bytes()
     (tree["web"] / "SHA256SUMS").write_text(sums if sums is not None else f"{_sha(data)}  {_wheel_name(platform)}\n")
 
@@ -319,7 +334,9 @@ def test_the_action_refuses_a_release_whose_program_is_not_the_one_the_tree_reco
 
 
 @pytest.mark.parametrize("change", ["a changed Python file", "an extra Python file", "a missing Python file",
-                                    "a file outside the package", "other entry points"])
+                                    "a file outside the package", "other entry points", "no rule pack",
+                                    "no list of builds", "no pack schema", "no web file", "an extra file in _bin",
+                                    "another dist-info name", "a member name two times"])
 def test_the_action_installs_from_source_when_the_release_is_not_the_code_of_the_ref(change, tmp_path):
     """A branch or a commit after the release, or a changed release: the code of the ref is not the
     code of the wheel. The Action installs the ref from source, which does not sign."""
@@ -328,7 +345,14 @@ def test_the_action_installs_from_source_when_the_release_is_not_the_code_of_the
              "an extra Python file": {"files": {"evil.py": b"x = 1\n"}},
              "a missing Python file": {"files": {"cli.py": None}},
              "a file outside the package": {"extra": {"evil.pth": b"import os\n"}},
-             "other entry points": {"entry": "[console_scripts]\nasc = evil:main\n"}}[change]
+             "other entry points": {"entry": "[console_scripts]\nasc = evil:main\n"},
+             "no rule pack": {"files": {"data/packs/pq-readiness.yaml": None}},
+             "no list of builds": {"files": {"data/signer-builds.json": None}},
+             "no pack schema": {"files": {"data/pack.schema.json": None}},
+             "no web file": {"files": {"web/integrity.js": None}},
+             "an extra file in _bin": {"extra": {"asclepius/_bin/notes.txt": b"x"}},
+             "another dist-info name": {"extra": {"other-1.0.dist-info/METADATA": b"x"}},
+             "a member name two times": {"duplicate": "asclepius/cli.py"}}[change]
     _serve(tree, "linux-amd64", **serve)
     _from_source(tree, _install(tree, "Linux", "X64"))
 
@@ -352,6 +376,22 @@ def test_the_action_installs_from_source_when_the_release_cannot_be_downloaded(t
     """No release v<version>, or a private repository: the source of the ref."""
     tree = _action_tree(tmp_path)
     _from_source(tree, _install(tree, "Linux", "X64"))
+
+
+def test_each_tracked_file_of_the_package_is_package_data():
+    """The Action requires the files of the wheel to BE the files of the pinned tree. So each tracked
+    file of the package must be in a wheel: a file that the wheel lacks would send each pin to the
+    source install."""
+    import fnmatch
+
+    tracked = subprocess.run(["git", "ls-files", "python/src/asclepius"], cwd=ROOT, capture_output=True, text=True,
+                             check=True).stdout.split()
+    text = (ROOT / "python" / "pyproject.toml").read_text()
+    patterns = [p for p in __import__("re").findall(r'^\s+"([^"]+)",', text.split("[tool.setuptools.package-data]")[1],
+                                                     __import__("re").M)]
+    for name in tracked:
+        relative = name[len("python/src/asclepius/"):]
+        assert relative.endswith(".py") or any(fnmatch.fnmatch(relative, p) for p in patterns), relative
 
 
 def test_the_action_runs_the_install_script():

@@ -53,7 +53,10 @@ Publication to PyPI is a separate, manual step.
 
 The job does not build the files again. It downloads the files of the GitHub Release of the tag,
 checks them against `SHA256SUMS` and with the release gate, and publishes the wheels and the source
-archive. So PyPI has the files that the checksums and the provenance of the tag run cover. The job
+archive. So PyPI has the files that the checksums and the provenance of the tag run cover. Before the upload
+it verifies the provenance attestation of each file with `gh attestation verify`: a file that was
+replaced after the tag run has none, and the job stops. The attestations exist only when the
+repository is public, so publish to PyPI after the switch to public. The job
 stops if the ref is not a version tag, or if the tag is not the version of the package. A
 version on PyPI cannot be replaced. PyPI gets the three wheels and the source archive.
 

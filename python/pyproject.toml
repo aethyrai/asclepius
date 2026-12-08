@@ -66,6 +66,7 @@ asclepius = [
     "web/*.css",
     "web/*.woff2",
     "web/*.txt",
+    "web/*.md",               # each tracked file of the package is in the wheel (the Action compares them)
 ]
 
 [tool.pytest.ini_options]
