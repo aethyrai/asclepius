@@ -607,6 +607,7 @@ WEB_RUNTIME: tuple[str, ...] = (
     # the ES modules of the page, one concern each (see web/README.md)
     "dom.js", "ui.js", "model.js", "route.js", "integrity.js", "loader.js", "shell.js", "view-overview.js",
     "view-exposure.js", "view-migration.js", "view-evidence.js", "panel-detail.js", "dialog-integrity.js",
+    "signer-builds.js",   # the module builds that this version accepts (generated from data/signer-builds.json)
     # the styles, the two bundled fonts and their licence (OFL 1.1)
     "tokens.css", "fonts.css", "layout.css", "components.css",
     "AtkinsonHyperlegibleNext-Variable.woff2", "AtkinsonHyperlegibleMono-Variable.woff2", "OFL.txt",

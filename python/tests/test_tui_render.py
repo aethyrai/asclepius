@@ -330,3 +330,39 @@ def test_ui_evidence_shows_the_controls_note_and_the_revision(curses_stub):
     ui._draw()
     text = "\n".join(scr.writes)
     assert "EVIDENCE for these controls" in text and "r5 SC-13" in text
+
+
+# --------------------------------------------------------------------------- the signing module
+_MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0-cd900eea",
+           "certificate": "CMVP #5581", "fips140_enabled": True, "release": True, "program": "asclepius-signer 0.2.0",
+           "platform": "linux/amd64"}
+
+
+def _evidence_text(module) -> str:
+    att = _attestation()
+    if module is not None:
+        att["signer"] = {**att["signer"], "module": module}
+    ui = tui._UI(FakeScr(), tui.build_model(_findings(), att), "src", lambda: _model())
+    ui.has_color = True
+    ui.view = 2
+    ui._draw()
+    return "\n".join(ui.scr.writes)
+
+
+def test_ui_evidence_shows_the_module_as_stated(curses_stub):
+    text = _evidence_text(_MODULE)
+    assert "SIGNING MODULE" in text and "as stated by the file" in text
+    assert "Go Cryptographic Module v1.26.0, build v1.26.0-cd900eea, certificate CMVP #5581" in text
+    assert "asclepius-signer 0.2.0 on linux/amd64" in text
+
+
+def test_ui_evidence_development_unknown_and_no_module(curses_stub):
+    dev = _evidence_text({**_MODULE, "release": False, "certificate": None})
+    assert "development build of the signer" in dev and "CMVP" not in dev
+    assert "unknown" in _evidence_text({**_MODULE, "build": "v9"})
+    assert "this statement names no signing module" in _evidence_text(None)
+
+
+def test_ui_module_text_has_no_control_characters(curses_stub):
+    text = _evidence_text({**_MODULE, "program": "asclepius-signer\x1b[31m 0.2.0"})
+    assert "\x1b" not in text

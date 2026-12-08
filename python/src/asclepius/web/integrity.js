@@ -1,5 +1,6 @@
 // Offline checks of the loaded files. Pure: the caller passes the bytes and the crypto object.
 // None of this checks the ML-DSA-65 signature: `asc verify` does that.
+import { SIGNER_BUILDS } from "./signer-builds.js";
 
 // SHA-256 of the bytes as read. null when the page has no crypto.subtle (not a secure context).
 export async function sha256Hex(bytes, subtle) {
@@ -97,4 +98,32 @@ function astExplains(result, attestation, onlyInResults, onlyInAttestation) {
   const filesOf = (fs) => new Set(fs.map((f) => normPath(String(f.location).replace(/:\d+$/, ""))));
   const inR = filesOf(result.findings), inA = filesOf(attestation.findings);
   return diff.some((k) => inR.has(fileOf(k)) && inA.has(fileOf(k)));
+}
+
+// The signing module that a statement names, as stated by the file. This checks no signature: it
+// reads the block signer.module and compares it with the list of builds of THIS asclepius, by the
+// rule of `asc verify` (signing.module_form). state: "release" | "development" | "unknown" | "none".
+const MODULE_KEYS = ["name", "version", "build", "certificate", "fips140_enabled", "release", "program", "platform"];
+function shown(v) { return String(v === null ? "null" : v).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200); }
+
+export function moduleStatement(attestation, builds = SIGNER_BUILDS) {
+  const signer = attestation && typeof attestation === "object" ? attestation.signer : null;
+  if (!signer || typeof signer !== "object" || !("module" in signer)) {
+    return { state: "none", summary: "this statement names no signing module", fields: [] };
+  }
+  const m = signer.module;
+  const isObj = m !== null && typeof m === "object" && !Array.isArray(m);
+  const fields = isObj ? MODULE_KEYS.map((k) => [k, shown(m[k])]) : [];
+  const certificates = new Map((builds.accepted || []).map((e) => [e.build, e.certificate]));
+  const exact = isObj && Object.keys(m).length === MODULE_KEYS.length && MODULE_KEYS.every((k) => k in m)
+    && m.name === builds.module && m.version === builds.module_version && m.fips140_enabled === true
+    && (builds.platforms || []).includes(m.platform) && typeof m.program === "string"
+    && /^asclepius-signer \d{1,4}\.\d{1,4}\.\d{1,4}$/.test(m.program) && typeof m.build === "string" && certificates.has(m.build);
+  if (exact && m.release === true && m.certificate === certificates.get(m.build)) {
+    return { state: "release", summary: m.name + " " + m.version + ", build " + m.build + ", certificate " + m.certificate, fields };
+  }
+  if (exact && m.release === false && m.certificate === null) {
+    return { state: "development", summary: m.name + " " + m.version + ", build " + m.build + ": a development build of the signer, with no certificate", fields };
+  }
+  return { state: "unknown", summary: "unknown: this asclepius does not accept the module that the file names" + (isObj ? " (build " + shown(m.build) + ")" : ""), fields };
 }
