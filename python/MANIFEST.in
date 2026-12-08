@@ -1,0 +1,5 @@
+# The source archive holds the Go source of the signer program (signer/, a link to ../signer)
+# and no built program: an install from it scans, and its signing commands refuse.
+prune src/asclepius/_bin
+graft signer
+global-exclude *.py[cod]

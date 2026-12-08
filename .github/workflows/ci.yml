@@ -132,7 +132,6 @@ jobs:
       # The Python jobs below run with the release program. The paths for a development build (the
       # variable ASCLEPIUS_DEV_SIGNER, a development statement) stay tested here, on one platform.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        if: matrix.platform == 'linux/amd64'
         with:
           python-version: "3.12"
       - name: the signing tests with the development build
@@ -146,6 +145,16 @@ jobs:
           uv sync --locked --all-extras
           uv run pytest -q -rs tests/test_signer_exec.py tests/test_signing_client.py tests/test_statement_v3.py tests/test_signer_cross.py
           rm -r src/asclepius/_bin
+      # The wheel of this platform, built and installed natively: with pip and with uv, under the
+      # umasks 0002 and 0022, and then keygen, attest and verify with the release program.
+      - name: the platform wheel signs after a real install
+        working-directory: python
+        env:
+          ASCLEPIUS_E2E: "1"
+        run: |
+          uv sync --locked --all-extras
+          uv run pytest -q -rs tests/test_wheel.py
+          cmp src/asclepius/_bin/asclepius-signer ../signer-out/asclepius-signer
       - name: 6. keep the program for the Python jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

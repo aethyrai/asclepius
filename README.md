@@ -25,18 +25,22 @@ Status: beta, version 0.2.0. Licence: Apache-2.0.
 pip install "asclepius-scan[certs]"
 ```
 
-If the package is not on PyPI yet, install the wheel from a release:
+If the package is not on PyPI yet, install the wheel of your platform from a release, for example
+on Linux on x86-64:
 
 ```
-pip install "asclepius_scan-0.2.0-py3-none-any.whl[certs]"
+pip install "asclepius_scan-0.2.0-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"
 ```
+
+A release has one wheel for each platform with a signer program, and each wheel holds that program.
+pip and uv refuse a wheel of another platform.
 
 - `certs` adds `cryptography`, which reads certificates and keys.
 - The package holds the signer program `asclepius-signer`, which `asc keygen`, `asc sign`,
   `asc attest` and `asc verify` need. The package has a signer for three platforms: Linux on x86-64,
-  Linux on ARM64, and macOS on Apple silicon.
-- No signer exists for Windows or for a Mac with an Intel processor. An install from the source
-  tree has none either. There, a scan works, and each command that signs or verifies gives one line
+  Linux on ARM64, and macOS 13 or later on Apple silicon.
+- No signer exists for Windows, for a Mac with an Intel processor, or for macOS 12 and earlier. An
+  install from the source tree or from the source archive has none either. There, a scan works, and each command that signs or verifies gives one line
   and exit 2. A scan needs no signer.
 
 For a machine with no network, use the single file `asclepius.pyz` from a release. It needs only

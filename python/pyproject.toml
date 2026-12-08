@@ -58,6 +58,8 @@ asclepius = [
     "data/pack.schema.json",
     "data/packs/*.yaml",
     "data/signer-builds.json",
+    "_bin/asclepius-signer",   # the signer program: a platform wheel holds it (scripts/build-wheel.sh)
+    "_bin/SIGNER.sha256",
     "web/*.html",              # offline PQ-readiness dashboard (asc dashboard)
     "web/*.js",
     "web/*.json",
