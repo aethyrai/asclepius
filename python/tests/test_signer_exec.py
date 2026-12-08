@@ -410,7 +410,9 @@ BAD_INFO = {
     "not ready": ({"ready": False, "reason": "FIPS 140-3 mode is off"}, "FIPS 140-3 mode is off"),
     "FIPS mode off and yet ready": ({"fips140_enabled": False}, "FIPS 140-3 mode"),
     "unknown build": ({"module_build": "v1.26.0-00000000"}, "v1.26.0-00000000"),
-    "the development build claims release": ({"module_build": "v1.26.0", "certificate": None}, "v1.26.0"),
+    "the module version as the build": ({"module_build": "v1.26.0", "certificate": None}, "v1.26.0"),
+    "a development build of another archive": ({"module_build": "v1.26.0", "certificate": None, "release": False},
+                                               "v1.26.0"),
     "another certificate": ({"certificate": "CMVP #1"}, "certificate"),
     "no certificate": ({"certificate": None}, "certificate"),
     "another platform": ({"platform": "windows/amd64"}, "windows/amd64"),
@@ -449,8 +451,6 @@ def test_a_development_program_needs_the_variable(tmp_path, monkeypatch):
     with pytest.raises(signing.SignatureError):
         _info_of(tmp_path / "d", monkeypatch, info={"module_build": "v1.0.0-c2097c7c", "release": False,
                                                     "certificate": None})
-    # a development build of the certified archive
-    assert _info_of(tmp_path / "e", monkeypatch, info={"release": False, "certificate": None})["release"] is False
 
 
 @pytest.mark.parametrize("config, text", [
@@ -472,7 +472,7 @@ def test_builds_is_the_file_of_the_package():
     builds = signing.builds()
     assert builds["sign_with"] == "v1.26.0-cd900eea" and builds["algorithm"] == signing.ALGORITHM
     assert builds["accepted"] == [{"build": "v1.26.0-cd900eea", "certificate": "CMVP #5581"}]
-    assert builds["development"] == [{"build": "v1.26.0"}]
+    assert set(builds) == {"algorithm", "module", "module_version", "sign_with", "accepted", "platforms"}
     assert builds["platforms"] == ["linux/amd64", "linux/arm64", "darwin/arm64"]
     builds["accepted"].append({"build": "x"})                   # a caller cannot change the list
     assert len(signing.builds()["accepted"]) == 1

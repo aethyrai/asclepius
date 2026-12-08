@@ -90,7 +90,8 @@ checksum of each of the three downloads.
 
 Go 1.27.4 and earlier do not hold the certified archive. Go 1.27.4 holds `lib/fips140/v1.26.0.zip`,
 which has another digest, and a program that is built from it carries the line
-`build GOFIPS140=v1.26.0`. That line is the reason for the development build below.
+`build GOFIPS140=v1.26.0`. The signer program does not accept that build setting, and the build
+script refuses a Go that is not the pinned release.
 
 ## The module builds and the platforms of asclepius
 
@@ -185,7 +186,9 @@ signature verification.
 
 ## The development build
 
-A build of the signer with the Go build tag `devmodule` also accepts the build setting `v1.26.0`:
-the same module version, from the archive of a Go release, which is not the certified archive. This
-record does not cover that build. Its output says `"release": false` and names no certificate, and
-`asc verify` does not accept its statements. See `signer/README.md`.
+A build of the signer with the Go build tag `devmodule` is a development build, for the tests of
+asclepius. It is built from the same source and the same certified archive as the release form,
+with the same checks of the build script. It differs in one thing: its output says
+`"release": false` and names no certificate. So the tool refuses it outside its test suite, and
+`asc verify` does not accept its statements. This record makes no claim for that build. See
+`signer/README.md`.

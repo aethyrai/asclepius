@@ -92,7 +92,6 @@ func TestBuildsFileEqualsTheConstants(t *testing.T) {
 		"module_version": ModuleVersion,
 		"sign_with":      CertifiedBuild,
 		"accepted":       []any{map[string]any{"build": CertifiedBuild, "certificate": Certificate}},
-		"development":    []any{map[string]any{"build": DevBuild}},
 		"platforms":      platforms,
 	}
 	if !reflect.DeepEqual(got, want) {

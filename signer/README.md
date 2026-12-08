@@ -62,11 +62,10 @@ platform.
 
 ## The development build
 
-The pinned Go holds the certified source archive, so the script gives the release form. A Go
-release before 1.27.5 does not hold it and cannot give that form. For the tests of that case,
-`--dev` builds with the Go build tag `devmodule`. That build differs in one rule: it also
-accepts the build setting `v1.26.0`, which is the same module version from the archive of the Go
-release.
+`--dev` builds with the Go build tag `devmodule`. A development build is for the tests of
+asclepius: the paths of the tool that refuse a signer which is not a release need a real program
+that says so. It is the same source and the same certified archive, and the build script does the
+same checks. It differs in one thing: it says `"release": false`.
 
 - Its `info`, and each statement that it signs, says `"release": false` and `"certificate": null`.
 - The Python tool refuses it unless the variable `ASCLEPIUS_DEV_SIGNER=1` is set. Only the test
