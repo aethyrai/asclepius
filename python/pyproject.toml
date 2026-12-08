@@ -54,6 +54,7 @@ where = ["src"]
 asclepius = [
     "data/pack.schema.json",
     "data/packs/*.yaml",
+    "data/signer-builds.json",
     "web/*.html",              # offline PQ-readiness dashboard (asc dashboard)
     "web/*.js",
     "web/*.json",

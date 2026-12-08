@@ -4,7 +4,7 @@ import pytest
 
 from asclepius import cli, signing
 
-pytestmark = pytest.mark.skipif(not signing.available(), reason="ML-DSA backend not installed")
+pytestmark = pytest.mark.skipif(not signing._backend_available(), reason="ML-DSA backend not installed")
 
 
 def test_sign_verify_roundtrip():

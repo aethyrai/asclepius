@@ -8,7 +8,7 @@ import pytest
 
 from asclepius import signing
 
-needs_backend = pytest.mark.skipif(not signing.available(), reason="ML-DSA backend not installed")
+needs_backend = pytest.mark.skipif(not signing._backend_available(), reason="ML-DSA backend not installed")
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def test_algorithm_is_ml_dsa_65():
 
 
 def test_available_false_without_backend(no_backend):
-    assert signing.available() is False
+    assert signing._backend_available() is False
 
 
 @pytest.mark.parametrize("op", [

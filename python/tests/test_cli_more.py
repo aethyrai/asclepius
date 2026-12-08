@@ -15,7 +15,7 @@ PACK = b"id: test-pack\nname: Test\ncrypto_indicators:\n  - {id: rsa, name: RSA,
 # ---------------------------------------------------------------------------
 # keygen / sign / verify
 # ---------------------------------------------------------------------------
-needs_mldsa = pytest.mark.skipif(not signing.available(), reason="dilithium-py not installed")
+needs_mldsa = pytest.mark.skipif(not signing._backend_available(), reason="dilithium-py not installed")
 
 
 @needs_mldsa
