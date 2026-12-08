@@ -25,9 +25,11 @@ PLATFORMS = {"linux/amd64": "linux-amd64", "linux/arm64": "linux-arm64", "darwin
 
 FAKE_GO = r"""#!/bin/sh
 # A stand-in for the go command. It records each call and builds a stand-in program.
-printf '%s|CGO_ENABLED=%s|GOFIPS140=%s|GOOS=%s|GOARCH=%s|GOFLAGS=%s|GOTOOLCHAIN=%s|GOPROXY=%s\n' \
+printf '%s|CGO_ENABLED=%s|GOFIPS140=%s|GOOS=%s|GOARCH=%s|GOFLAGS=%s|GOTOOLCHAIN=%s|GOPROXY=%s|GOENV=%s\n' \
   "$*" "${CGO_ENABLED-unset}" "${GOFIPS140-unset}" "${GOOS-unset}" "${GOARCH-unset}" "${GOFLAGS-unset}" \
-  "${GOTOOLCHAIN-unset}" "${GOPROXY-unset}" >> "$FAKE_LOG"
+  "${GOTOOLCHAIN-unset}" "${GOPROXY-unset}" "${GOENV-unset}" >> "$FAKE_LOG"
+printf '%s\n%s\n' "${GOMODCACHE-unset}" "${GOCACHE-unset}" > "$FAKE_LOG.caches"
+[ ! -d "${GOMODCACHE-/nonexistent}" ] || { mkdir -p "$GOMODCACHE/m"; : > "$GOMODCACHE/m/f"; chmod 555 "$GOMODCACHE/m"; }
 case "$1" in
   env) printf '%s\n' "$FAKE_GOROOT" ;;
   build)
@@ -156,8 +158,26 @@ def test_release_mode_writes_the_program_and_its_digest(tmp_path):
     # the setting of the caller does not reach the build: no cross build, no flags from outside
     # and the build cannot reach the network or take another toolchain
     assert env == ["CGO_ENABLED=0", "GOFIPS140=v1.26.0", "GOOS=unset", "GOARCH=unset", "GOFLAGS=",
-                   "GOTOOLCHAIN=local", "GOPROXY=off"]
+                   "GOTOOLCHAIN=local", "GOPROXY=off", "GOENV=off"]
 
+
+@pytest.mark.parametrize("mode", [[], ["--dev"]])
+def test_the_build_uses_its_own_empty_caches_and_removes_them(tmp_path, mode):
+    """The Go command compiles the module from its module cache, and does not compare that copy with
+    the archive again. So the script gives each build a new, empty cache: the archive that it hashed
+    is then the one source of the module."""
+    tree = Tree(tmp_path, accept_stand_in=True)
+    callers = tmp_path / "the-callers-cache"
+    callers.mkdir()
+    info = _info(release=False, certificate=None) if mode else _info()
+    result = tree.build(*mode, info=info, GOMODCACHE=str(callers), GOCACHE=str(callers), GOENV=str(callers / "env"))
+    assert result.returncode == 0, result.stderr
+    modcache, gocache = Path(str(tree.log) + ".caches").read_text().split()
+    assert modcache != gocache and "unset" not in (modcache, gocache)
+    for cache in (Path(modcache), Path(gocache)):
+        assert callers not in cache.parents and cache != callers
+        assert not cache.exists() and not cache.parent.exists()      # removed, with its read-only files
+    assert list(callers.iterdir()) == []
 
 @pytest.mark.parametrize("mode", [[], ["--dev"]])
 def test_a_go_that_is_not_the_pinned_version_stops_the_build(tmp_path, mode):
@@ -346,7 +366,10 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     test = steps["go vet and go test, both forms"]["run"]
     assert "go vet ./..." in test and "go test" in test and "-tags devmodule" in test
     assert "GOFIPS140=v1.26.0 go test" in test
-    assert steps["the platform of this runner is the platform of the job"]["run"].count("${{ matrix.platform }}") == 1
+    platform = steps["the platform of this runner is the platform of the job"]["run"]
+    assert platform.count("${{ matrix.platform }}") == 1
+    assert 'go version | grep -q "go$(cat signer/GO_VERSION) "' in platform      # the pinned Go is first on PATH
+    assert "apt-get update" in steps["keygen on a file system with no hard links (FAT)"]["run"]
     # the six steps, each of which fails the job
     release = steps["1. a release build must fail: this Go does not hold the certified archive"]["run"]
     assert "scripts/build-signer.sh" in release and "--dev" not in release and CERTIFIED_ARCHIVE in release
@@ -360,6 +383,12 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     assert upload["uses"].startswith("actions/upload-artifact@") and upload["with"]["name"] == "${{ matrix.artifact }}"
     assert upload["with"]["if-no-files-found"] == "error"
     assert all(not s.get("continue-on-error") for s in job["steps"]) and not job.get("continue-on-error")
+
+
+def test_a_push_to_a_pull_request_branch_runs_the_workflow_one_time():
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    triggers = workflow[True]                       # YAML reads the key `on` as true
+    assert triggers == {"push": {"branches": ["main"]}, "pull_request": None}
 
 
 def test_each_action_is_pinned_to_a_commit():
@@ -380,7 +409,7 @@ def test_the_record_of_the_certificate_has_each_field():
                  "shall be used unmodified in the build process",
                  "linux/amd64", "linux/arm64", "darwin/arm64",
                  "`fips140_enabled`", "crypto/fips140.Enabled()", "ServiceIndicator()",
-                 "externally loaded", "asclepius does not examine your environment"):
+                 "externally loaded", "asclepius does not examine your environment", "empty module cache"):
         assert text in flat, text
     index = (ROOT / "docs" / "standards" / "README.md").read_text()
     assert "cmvp-5581-go-cryptographic-module.md" in index
@@ -438,6 +467,28 @@ def test_the_real_release_build_fails_until_go_holds_the_certified_archive(tmp_p
     result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), str(tmp_path / "out")],
                             capture_output=True, text=True)
     _refused(result, CERTIFIED_ARCHIVE)
+
+
+@needs_go
+def test_a_changed_module_cache_and_a_go_environment_file_do_not_reach_the_real_build(dev_program, tmp_path):
+    """The reviewer's run: one line added to the unpacked module in the cache gave another program, and
+    each check passed. With the script's own caches the program is the same, byte for byte."""
+    cache = tmp_path / "modcache"
+    plain = {**os.environ, "GOMODCACHE": str(cache), "GOCACHE": str(tmp_path / "gocache"), "GOFIPS140": "v1.26.0",
+             "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-modcacherw"}
+    subprocess.run(["go", "build", "-o", str(tmp_path / "plain"), "."], cwd=ROOT / "signer", env=plain, check=True)
+    (source,) = cache.glob("golang.org/fips140@*/fips140/*/mldsa/mldsa.go")
+    source.chmod(0o644)                                   # Go makes the unpacked module read-only
+    source.write_text(source.read_text() + "\nvar ChangedInTheCache = 1\n")
+    goenv = tmp_path / "goenv"
+    goenv.write_text("GOOS=windows\nGOEXPERIMENT=nosuchexperiment\n")
+    out = tmp_path / "out"
+    environ = {**os.environ, "GOMODCACHE": str(cache), "GOCACHE": str(tmp_path / "gocache"), "GOENV": str(goenv)}
+    result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), "--dev", str(out)], capture_output=True,
+                            text=True, env=environ)
+    assert result.returncode == 0, result.stderr
+    assert (out / "asclepius-signer").read_bytes() == dev_program.read_bytes()
+    subprocess.run(["chmod", "-R", "u+w", str(cache)], check=True)      # so pytest can remove its directory
 
 
 @needs_go

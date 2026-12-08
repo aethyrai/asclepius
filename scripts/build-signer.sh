@@ -14,6 +14,7 @@
 #   2. The build uses GOFIPS140=v1.26.0.
 #   3. `go version -m` of the program shows the line "build GOFIPS140=v1.26.0-cd900eea".
 #   4. The program itself reports that it is ready and that it is a release build.
+# Each build has its own empty Go caches, so the source of the module is the archive of step 1.
 #
 # The Go command is `go` from PATH, or the file that the variable GO names. It must be the version
 # in signer/GO_VERSION. The program is built for the machine that runs this script: the script
@@ -58,10 +59,22 @@ ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 GO=${GO:-go}
 command -v "$GO" >/dev/null 2>&1 || fail "no Go command: $GO"
 
-# No setting of the caller reaches the build. The build takes no other toolchain (GOTOOLCHAIN=local)
-# and it does not reach the network (GOPROXY=off: the program has no dependency).
-unset GOOS GOARCH GOEXPERIMENT
-export GOFLAGS='' GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 GOFIPS140=$MODULE
+# No setting of the caller reaches the build: not a variable of the shell, and not the Go environment
+# file (GOENV=off). The build takes no other toolchain (GOTOOLCHAIN=local) and it does not reach the
+# network (GOPROXY=off: the program has no dependency).
+unset GOOS GOARCH GOEXPERIMENT GOAMD64 GOARM64
+export GOENV=off GOFLAGS='' GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 GOFIPS140=$MODULE
+
+STAGE=$(mktemp -d)
+# Go makes the files of its module cache read-only.
+trap 'chmod -R u+w "$STAGE" 2>/dev/null; rm -rf "$STAGE"' EXIT
+program="$STAGE/asclepius-signer"
+
+# The Go command unpacks the source archive of the module into its module cache and compiles that
+# copy. It does not compare the copy with the archive again. So each build gets a new, empty module
+# cache and build cache: the archive in GOROOT is then the one source of the module.
+export GOMODCACHE="$STAGE/modcache" GOCACHE="$STAGE/gocache"
+mkdir "$GOMODCACHE" "$GOCACHE"
 
 # The Go version is pinned. `go version` prints "go version go1.27.4 linux/amd64".
 PINNED=go$(tr -d '[:space:]' < "$ROOT/signer/GO_VERSION")
@@ -79,10 +92,6 @@ if [ "$DEV" -eq 0 ]; then
   got=$(sha256_of "$archive")
   [ "$got" = "$ARCHIVE_SHA256" ] || fail "the digest of lib/fips140/$ARCHIVE is $got: it is not the certified source archive"
 fi
-
-STAGE=$(mktemp -d)
-trap 'rm -rf "$STAGE"' EXIT
-program="$STAGE/asclepius-signer"
 
 if [ "$DEV" -eq 1 ]; then
   (cd "$ROOT/signer" && "$GO" build -trimpath -buildvcs=false -tags devmodule -o "$program" .) || fail "the build failed"

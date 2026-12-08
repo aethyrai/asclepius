@@ -1,7 +1,9 @@
 name: ci
 
+# A push to a pull request branch runs the workflow one time, through `pull_request`.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -43,6 +45,7 @@ jobs:
       - name: the platform of this runner is the platform of the job
         run: |
           go version
+          go version | grep -q "go$(cat signer/GO_VERSION) "
           test "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" = "${{ matrix.platform }}"
       - name: go vet and go test, both forms
         working-directory: signer
@@ -92,7 +95,7 @@ jobs:
         # mount the secret key cannot be private, and keygen refuses.
         if: matrix.platform == 'linux/amd64'
         run: |
-          command -v mkfs.vfat >/dev/null || sudo apt-get install -y dosfstools
+          command -v mkfs.vfat >/dev/null || { sudo apt-get update && sudo apt-get install -y dosfstools; }
           truncate -s 8M "$RUNNER_TEMP/fat.img"
           mkfs.vfat "$RUNNER_TEMP/fat.img"
           mkdir "$RUNNER_TEMP/fat"
