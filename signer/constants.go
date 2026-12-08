@@ -26,6 +26,7 @@ const (
 	MaxMessage = 64 << 20
 )
 
-// Platforms are the operational environments that this program supports. The certificate
-// does not cover another one.
+// Platforms are the builds of the module that this project builds, tests and ships. The
+// certificate lists more builds (Windows, FreeBSD and other Linux architectures): the project does
+// not test them. It lists no build for darwin/amd64.
 var Platforms = []string{"linux/amd64", "linux/arm64", "darwin/arm64"}
