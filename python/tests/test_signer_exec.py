@@ -236,7 +236,8 @@ def test_memfd_runs_with_a_tmpdir_that_cannot_execute(tmp_path, monkeypatch):
 
 
 def _no_memfd(monkeypatch) -> None:
-    monkeypatch.delattr(os, "memfd_create", raising=False)
+    """Take the way of the copy: this system gives no memory file."""
+    monkeypatch.setattr(_signerexec, "_memory_file", lambda: None)
 
 
 def test_without_memfd_the_program_runs_from_a_private_copy(tmp_path, monkeypatch):
@@ -290,7 +291,7 @@ def test_memfd_create_refused_falls_to_the_copy(tmp_path, monkeypatch):
     def refuse(*args):
         raise OSError(38, "Function not implemented")
 
-    monkeypatch.setattr(os, "memfd_create", refuse)
+    monkeypatch.setattr(os, "memfd_create", refuse, raising=False)
     assert _signerexec.run_program(program.read_bytes(), ["info"], b"")[0] == 0
     assert list(tmp.iterdir()) == []
 
@@ -623,3 +624,60 @@ def test_no_function_takes_a_scan_root():
     directory, a CI workspace). The digest decides which file runs, not the place of the file."""
     for function in (signing.signer_info, signing.sign, signing.verify, _signerexec.verified_bytes):
         assert "scan_roots" not in inspect.signature(function).parameters, function.__name__
+
+
+# --- the memory way on each Linux Python that the project supports ----------------------------------------
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_linux_gives_a_memory_file_with_and_without_the_function_of_os(monkeypatch):
+    """`os.memfd_create` exists only when the C library of the Python build had it. The Python 3.9
+    that uv installs for Linux has none. The tool then makes the system call itself, so a temporary
+    directory that is mounted noexec does not stop signing on that Python either."""
+    import errno
+
+    for present in (hasattr(os, "memfd_create"), False):
+        if not present:
+            monkeypatch.delattr(os, "memfd_create", raising=False)
+        fd = _signerexec._memory_file()
+        assert fd is not None, f"no memory file (os.memfd_create present: {present})"
+        try:
+            assert os.get_inheritable(fd) is False                      # close-on-exec
+            import fcntl
+
+            fcntl.fcntl(fd, _signerexec._F_ADD_SEALS, _signerexec._SEALS)      # it can be sealed
+            with pytest.raises(OSError) as e:
+                os.write(fd, b"x")
+            assert e.value.errno == errno.EPERM
+        finally:
+            os.close(fd)
+
+
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_a_python_with_no_memfd_function_still_runs_from_memory(tmp_path, monkeypatch):
+    program, _ = fake_signer.make(tmp_path / "bin")
+    tmp = _private_tmp(tmp_path, monkeypatch)
+    monkeypatch.delattr(os, "memfd_create", raising=False)
+    tmp.chmod(0o500)                                 # no copy can be made: only the memory way works
+    paths = []
+    real_run = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: paths.append(argv[0]) or real_run(argv, **k))
+    try:
+        code, out, _ = _signerexec.run_program(program.read_bytes(), ["info"], b"")
+    finally:
+        tmp.chmod(0o700)
+    assert code == 0 and json.loads(out)["ready"] is True and paths[0].startswith("/proc/self/fd/")
+
+
+def test_no_memory_file_on_another_system_or_machine(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _signerexec._memory_file() is None
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delattr(os, "memfd_create", raising=False)
+    monkeypatch.setattr(_signerexec.platform, "machine", lambda: "riscv64")
+    assert _signerexec._memory_file() is None            # no number for the system call: the copy
+
+
+@pytest.mark.skipif(not LINUX, reason="memfd is a Linux call")
+def test_a_system_call_that_fails_is_no_memory_file(monkeypatch):
+    monkeypatch.delattr(os, "memfd_create", raising=False)
+    monkeypatch.setattr(_signerexec, "_MFD_ALLOW_SEALING", 0x8000_0000)       # a flag that the kernel refuses
+    assert _signerexec._memory_file() is None
