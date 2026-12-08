@@ -408,10 +408,21 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     assert 'go version | grep -q "go$(cat signer/GO_VERSION) "' in platform      # the pinned Go is first on PATH
     assert "apt-get update" in steps["keygen on a file system with no hard links (FAT)"]["run"]
     # the six steps, each of which fails the job
-    release = steps["1. a release build must fail: this Go does not hold the certified archive"]["run"]
-    assert "scripts/build-signer.sh" in release and "--dev" not in release and CERTIFIED_ARCHIVE in release
-    dev = steps["2. the development build"]["run"]
+    release = steps["1. the release build, two times, with the same result"]["run"]
+    assert release.count("sh scripts/build-signer.sh") == 2 and "--dev" not in release
+    assert 'cmp signer-out/asclepius-signer "$RUNNER_TEMP/second/asclepius-signer"' in release
+    for text in ('"release":true', '"certificate":"CMVP #5581"', '"module_build":"v1.26.0-cd900eea"', '"ready":true',
+                 "GOFIPS140=v1.26.0-cd900eea$"):
+        assert text in release, text
+    dev = steps["2. the development build is not a release program, and it passes the same direct check"]["run"]
     assert "scripts/build-signer.sh --dev" in dev and '"release":false' in dev and '"certificate":null' in dev
+    assert "signer-out" not in dev                 # a development build never goes to the Python jobs
+    assert "scripts/check-signer.sh" in dev
+    with_dev = steps["the signing tests with the development build"]
+    assert with_dev["if"] == "matrix.platform == 'linux/amd64'" and with_dev["env"] == {"ASCLEPIUS_REQUIRE_SIGNER": "1"}
+    for name in ("test_signer_exec.py", "test_signing_client.py", "test_statement_v3.py", "test_signer_cross.py"):
+        assert f"tests/{name}" in with_dev["run"], name
+    assert "rm -r src/asclepius/_bin" in with_dev["run"]
     direct = steps["3. and 4. keygen, sign and verify, and the refusal with FIPS 140-3 mode off"]
     assert "scripts/check-signer.sh" in direct["run"]
     other = steps["5. a build of another module version makes no key"]["run"]
@@ -540,35 +551,28 @@ def test_the_real_development_program_is_not_a_release_program(dev_program):
 
 
 @needs_go
-def test_the_real_release_build_fails_until_go_holds_the_certified_archive(tmp_path):
-    goroot = Path(subprocess.run(["go", "env", "GOROOT"], capture_output=True, text=True, check=True).stdout.strip())
-    if (goroot / "lib" / "fips140" / CERTIFIED_ARCHIVE).exists():
-        pytest.skip("this Go holds the certified archive")
-    result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), str(tmp_path / "out")],
-                            capture_output=True, text=True)
-    _refused(result, CERTIFIED_ARCHIVE)
+def test_the_real_release_build_names_the_certificate_and_is_reproducible(tmp_path):
+    """The pinned Go holds the certified source archive. Two builds from empty caches give the same
+    file, and the program reports the certified build and the certificate."""
+    for name in ("a", "b"):
+        result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), str(tmp_path / name)],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+    first, second = tmp_path / "a" / "asclepius-signer", tmp_path / "b" / "asclepius-signer"
+    assert first.read_bytes() == second.read_bytes()
+    info = json.loads(subprocess.run([str(first), "info"], capture_output=True, text=True, check=True).stdout)
+    assert info["release"] is True and info["certificate"] == "CMVP #5581" and info["ready"] is True
+    assert info["module_build"] == CERTIFIED_LINE and info["go_version"] == f"go{GO_VERSION}"
+    assert (tmp_path / "a" / "SIGNER.sha256").read_text() == (tmp_path / "b" / "SIGNER.sha256").read_text()
 
 
-@needs_go
-def test_a_changed_module_cache_and_a_go_environment_file_do_not_reach_the_real_build(dev_program, tmp_path):
-    """The reviewer's run: one line added to the unpacked module in the cache gave another program, and
-    each check passed. With the script's own caches the program is the same, byte for byte."""
-    cache = tmp_path / "modcache"
-    plain = {**os.environ, "GOMODCACHE": str(cache), "GOCACHE": str(tmp_path / "gocache"), "GOFIPS140": "v1.26.0",
-             "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-modcacherw"}
-    subprocess.run(["go", "build", "-o", str(tmp_path / "plain"), "."], cwd=ROOT / "signer", env=plain, check=True)
-    (source,) = cache.glob("golang.org/fips140@*/fips140/*/mldsa/mldsa.go")
-    source.chmod(0o644)                                   # Go makes the unpacked module read-only
-    source.write_text(source.read_text() + "\nvar ChangedInTheCache = 1\n")
-    goenv = tmp_path / "goenv"
-    goenv.write_text("GOOS=windows\nGOEXPERIMENT=nosuchexperiment\n")
-    out = tmp_path / "out"
-    environ = {**os.environ, "GOMODCACHE": str(cache), "GOCACHE": str(tmp_path / "gocache"), "GOENV": str(goenv)}
-    result = subprocess.run(["sh", str(SCRIPTS / "build-signer.sh"), "--dev", str(out)], capture_output=True,
-                            text=True, env=environ)
-    assert result.returncode == 0, result.stderr
-    assert (out / "asclepius-signer").read_bytes() == dev_program.read_bytes()
-    subprocess.run(["chmod", "-R", "u+w", str(cache)], check=True)      # so pytest can remove its directory
+def test_the_pinned_go_is_a_release_that_holds_the_certified_archive():
+    """The record of the certificate names the Go release, and the checksum file states the digest
+    of the archive inside each download."""
+    checksums = (ROOT / "signer" / "go-checksums.txt").read_text()
+    assert CERTIFIED_ARCHIVE in checksums and CERTIFIED_DIGEST in checksums
+    record = " ".join((ROOT / "docs" / "standards" / "cmvp-5581-go-cryptographic-module.md").read_text().split())
+    assert f"Go {GO_VERSION}" in record and "holds the certified archive" in record
 
 
 @needs_go

@@ -94,14 +94,16 @@ GOTOOLCHAIN=local go vet ./...
 GOTOOLCHAIN=local go test ./...
 GOTOOLCHAIN=local go test -tags devmodule ./...
 cd ..
-sh scripts/build-signer.sh --dev python/src/asclepius/_bin
+sh scripts/build-signer.sh python/src/asclepius/_bin
 sh scripts/check-signer.sh python/src/asclepius/_bin/asclepius-signer
 ```
 
-`scripts/build-signer.sh --dev` gives a development build. It is for tests only: its output says
-`"release": false`, and the tool refuses it unless the variable `ASCLEPIUS_DEV_SIGNER=1` is set.
-The test suite sets that variable itself. Do not set it for real work. A release build needs a Go
-release that holds the certified source archive, and the script without `--dev` checks that.
+That is the release form of the program: the pinned Go holds the certified source archive, and the
+script checks it. `scripts/build-signer.sh --dev` gives a development build. It is for tests only:
+its output says `"release": false`, and the tool refuses it unless the variable
+`ASCLEPIUS_DEV_SIGNER=1` is set. The test suite sets that variable itself when the program that it
+finds is a development build. Do not set it for real work. CI runs the signing tests with each of
+the two forms.
 
 ## Rules for a change
 

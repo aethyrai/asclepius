@@ -1,7 +1,7 @@
 {
   "cbom": {
     "file": "attestation.cbom.json",
-    "sha256": "sha256:f2e3c2ae6b29237d0465fb9f81110c4dfc8b4325881884e5872a9540bab1b182"
+    "sha256": "sha256:750c20cebd7d453026a50cf81d6fb5b38a73495bdbca675dd338b4dd438728a6"
   },
   "controls": [
     {
@@ -312,15 +312,15 @@
   "schema_version": "3",
   "signer": {
     "algorithm": "ML-DSA-65",
-    "key_id": "sha256:b015aecafe3fa442",
+    "key_id": "sha256:ae39f78f158e6ba6",
     "module": {
-      "build": "v1.26.0",
-      "certificate": null,
+      "build": "v1.26.0-cd900eea",
+      "certificate": "CMVP #5581",
       "fips140_enabled": true,
       "name": "Go Cryptographic Module",
       "platform": "linux/amd64",
       "program": "asclepius-signer 0.2.0",
-      "release": false,
+      "release": true,
       "version": "v1.26.0"
     }
   },
@@ -335,7 +335,7 @@
     "quantum_vulnerable": 4,
     "quantum_weakened": 3
   },
-  "timestamp": "2026-12-08T17:19:54Z",
+  "timestamp": "2026-12-08T18:51:23Z",
   "tool": "asclepius",
   "type": "pq-readiness-attestation",
   "version": "0.2.0"

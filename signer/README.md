@@ -62,8 +62,9 @@ platform.
 
 ## The development build
 
-A Go release that does not hold the certified source archive cannot give the release form. For
-tests, `--dev` builds with the Go build tag `devmodule`. That build differs in one rule: it also
+The pinned Go holds the certified source archive, so the script gives the release form. A Go
+release before 1.27.5 does not hold it and cannot give that form. For the tests of that case,
+`--dev` builds with the Go build tag `devmodule`. That build differs in one rule: it also
 accepts the build setting `v1.26.0`, which is the same module version from the archive of the Go
 release.
 
