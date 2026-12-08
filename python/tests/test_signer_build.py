@@ -303,8 +303,9 @@ def _ci() -> dict:
     return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
 
 
-MATRIX_OS = ("${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
-             "'[\"ubuntu-latest\", \"macos-latest\"]') }}")
+NOT_ON_A_PULL_REQUEST = [{"os": "macos-latest", "python": "3.9"}, {"os": "macos-latest", "python": "3.14"}]
+MATRIX_EXCLUDE = ("${{ fromJSON(github.event_name == 'pull_request' && '" + json.dumps(NOT_ON_A_PULL_REQUEST)
+                  + "' || '[]') }}")
 SIGNER_OF_THE_RUNNER = "${{ matrix.os == 'macos-latest' && 'signer-darwin-arm64' || 'signer-linux-amd64' }}"
 
 
@@ -314,9 +315,11 @@ def _names(job: dict, event: str = "push") -> "list[str]":
     if not matrix:
         return [job["name"]]
     if "os" in matrix:
-        assert matrix["os"] == MATRIX_OS and "include" not in matrix
-        systems = ["ubuntu-latest"] if event == "pull_request" else ["ubuntu-latest", "macos-latest"]
-        rows = [{"os": o, "python": p} for o in systems for p in matrix["python"]]
+        assert matrix["os"] == ["ubuntu-latest", "macos-latest"] and matrix["exclude"] == MATRIX_EXCLUDE
+        assert "include" not in matrix
+        left_out = NOT_ON_A_PULL_REQUEST if event == "pull_request" else []
+        rows = [{"os": o, "python": p} for o in matrix["os"] for p in matrix["python"]
+                if {"os": o, "python": p} not in left_out]
     else:
         rows = matrix["include"]
     return [re.sub(r"\$\{\{ matrix\.(\w+) \}\}", lambda m, row=row: str(row[m.group(1)]), job["name"]) for row in rows]
@@ -326,17 +329,19 @@ PYTHON_JOBS = ["lint + types + coverage", "native accelerator parity"] + [
     f"test py{python} / {runner}" for runner in ("ubuntu-latest", "macos-latest") for python in ("3.9", "3.12", "3.14")]
 
 
-def test_a_pull_request_runs_no_macos_test_job_and_main_runs_each():
+def test_a_pull_request_runs_one_macos_test_job_and_main_runs_each():
     """macOS minutes of a private repository count ten times. So a pull request runs the test jobs on
-    Linux, and a push to main runs them on Linux and on macOS. The signer job runs on each platform
-    for each event: it is the one run of the program on a Mac before a merge."""
+    Linux for each Python version and on macOS for Python 3.12. A push to main and a manual run add
+    Python 3.9 and 3.14 on macOS. The signer job runs on each platform for each event."""
     job = _ci()["test"]
-    assert sorted(_names(job, "pull_request")) == sorted(f"test py{p} / ubuntu-latest" for p in ("3.9", "3.12", "3.14"))
+    assert sorted(_names(job, "pull_request")) == sorted(
+        [f"test py{p} / ubuntu-latest" for p in ("3.9", "3.12", "3.14")] + ["test py3.12 / macos-latest"])
     assert sorted(_names(job, "push")) == sorted(n for n in PYTHON_JOBS if n.startswith("test py"))
     assert "macos-latest" in {row["runner"] for row in _ci()["signer"]["strategy"]["matrix"]["include"]}
     assert "if" not in _ci()["signer"]
     text = " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
-    assert "A pull request runs the tests on Linux. A push to `main` runs them on Linux and on macOS." in text
+    assert ("A pull request runs the tests on Linux with each Python version, and on macOS with Python 3.12. "
+            "A push to `main` adds Python 3.9 and 3.14 on macOS.") in text
 
 
 def test_ci_requires_the_signer_and_node_in_each_python_job():

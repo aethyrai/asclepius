@@ -1,8 +1,8 @@
 name: ci
 
 # A push to a pull request branch runs the workflow one time, through `pull_request`.
-# A manual run (workflow_dispatch) of a branch also runs the macOS test jobs, which a pull request
-# does not run.
+# A manual run (workflow_dispatch) of a branch also runs the macOS test jobs for Python 3.9 and 3.14,
+# which a pull request does not run.
 on:
   push:
     branches: [main]
@@ -168,10 +168,12 @@ jobs:
       fail-fast: false
       matrix:
         # macOS minutes of a private repository count ten times. A pull request runs these tests on
-        # Linux. A push to main and a manual run run them on Linux and on macOS. The job `signer (darwin/arm64)`
-        # above runs the signer program on a Mac for each event.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        # Linux with each Python version, and on macOS with Python 3.12. A push to main and a manual
+        # run add Python 3.9 and 3.14 on macOS.
+        os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.12", "3.14"]
+        exclude: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[{"os": "macos-latest", "python": "3.9"}, {"os": "macos-latest", "python": "3.14"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
     needs: signer
     env:
