@@ -134,7 +134,7 @@ def _memory_file() -> int | None:
     create = getattr(os, "memfd_create", None)
     try:
         return create("asclepius-signer", flags) if create is not None else _memfd_by_syscall(flags)
-    except OSError:
+    except (OSError, AttributeError):       # AttributeError: a C library handle with no `syscall`
         return None
 
 

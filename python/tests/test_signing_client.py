@@ -212,7 +212,7 @@ def test_sign_names_the_build_that_it_expects(tmp_path, monkeypatch):
 
 BAD_ANSWERS = {
     "another build in the answer": _answer(module_build="v1.26.0", certificate=None, release=False),
-    "another platform in the answer": _answer(platform="linux/arm64"),
+    "another platform in the answer": _answer(platform="plan9/386"),      # never the platform of the host
     "no signature": json.dumps(fake_signer.INFO),
     "a short signature": _answer(signature=base64.b64encode(bytes(3308)).decode()),
     "a signature that is not base64": _answer(signature="@@@"),
@@ -287,7 +287,7 @@ def test_module_block_is_what_the_program_said():
     block = signing.module_block(fake_signer.INFO)
     assert block == {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0-cd900eea",
                      "certificate": "CMVP #5581", "fips140_enabled": True, "release": True,
-                     "program": "asclepius-signer 0.2.0", "platform": "linux/amd64"}
+                     "program": "asclepius-signer 0.2.0", "platform": signing.host_platform()}
     dev = signing.module_block({**fake_signer.INFO, **fake_signer.DEV})
     assert dev["certificate"] is None and dev["release"] is False and dev["build"] == "v1.26.0"
 
