@@ -140,13 +140,14 @@ schema. A test generates each output and fails when one does not match.
 
 ## Review and merge
 
-- A maintainer reviews each pull request. See [GOVERNANCE.md](GOVERNANCE.md) for who decides.
+- A maintainer reviews each pull request of a contributor. See [GOVERNANCE.md](GOVERNANCE.md) for
+  who decides.
 - CI must pass: the gates, the sign-off check and the tests on each Python version.
   A pull request runs the tests on Linux with each Python version, and on macOS with Python 3.12.
   A push to `main` adds Python 3.9 and 3.14 on macOS. The signer program is built and run on Linux
   and on macOS for each pull request. A maintainer can start a manual run of a branch, which runs
   each job.
-- A maintainer merges. A contributor does not merge their own pull request without a review.
+- A maintainer merges. A contributor does not merge their own pull request.
 - While the project has one maintainer, a change by the maintainer merges when all checks pass. A change
   by a contributor is reviewed by the maintainer. When a second maintainer joins, each change needs the
   approval of a maintainer who is not its author.

@@ -7,6 +7,11 @@ from asclepius import cli, signing
 pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 
+# a rule pack that a scan can use
+PACK = 'id: t\nname: T\ncrypto_indicators:\n  - {id: rsa, name: RSA, patterns: ["rsa"]}\n'
+CRLF_PACK = PACK.replace("\n", "\r\n").encode()
+
+
 def test_algorithm_is_ml_dsa_65():
     assert signing.ALGORITHM == "ML-DSA-65"
 
@@ -17,12 +22,12 @@ def test_cli_keygen_sign_verify(tmp_path):
     assert sec.is_file() and pub.is_file()
 
     pack = tmp_path / "p.yaml"
-    pack.write_text("id: t\nname: T\n")
+    pack.write_text(PACK)
     assert cli.main(["sign", str(pack), "--secret", str(sec)]) == 0
     assert (tmp_path / "p.yaml.sig").is_file()
 
     assert cli.main(["verify", str(pack), "--key", str(pub)]) == 0
-    pack.write_text("id: t\nname: TAMPERED\n")          # change after signing
+    pack.write_text(PACK + "# changed\n")          # change after signing
     assert cli.main(["verify", str(pack), "--key", str(pub)]) == 1
 
 
@@ -32,10 +37,10 @@ def test_verify_accepts_signed_crlf_pack(tmp_path):
     sec, pub = tmp_path / "k.sec", tmp_path / "k.pub"
     cli.main(["keygen", "--secret-out", str(sec), "--public-out", str(pub)])
     pack = tmp_path / "crlf.yaml"
-    pack.write_bytes(b"id: c\r\nname: C\r\n")     # CRLF
+    pack.write_bytes(CRLF_PACK)     # CRLF
     assert cli.main(["sign", str(pack), "--secret", str(sec)]) == 0
     assert cli.main(["verify", str(pack), "--key", str(pub)]) == 0
-    assert pack.read_bytes() == b"id: c\r\nname: C\r\n"  # signing never rewrites the pack
+    assert pack.read_bytes() == CRLF_PACK  # signing never rewrites the pack
 
 
 def test_attest_produces_signed_verifiable_attestation(tmp_path):

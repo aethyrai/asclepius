@@ -157,7 +157,7 @@ def test_verify_rejects(case, statement, capsys):
     capsys.readouterr()
     assert cli._verify_statement(path, changed, dev_allowed=False) == 1
     captured = capsys.readouterr()
-    assert "signature: valid" in captured.out            # a reader learns what failed: not the signature
+    assert captured.out.strip() == "signature: valid, statement: NOT ACCEPTED"     # not the signature failed
     assert reason in captured.err and captured.err.startswith("FAIL: ") and "Traceback" not in captured.err
 
 
@@ -192,19 +192,6 @@ def test_verify_output_has_three_parts(statement, capsys):
     assert "asclepius does not examine" in out
     if not module["release"]:
         assert "development build" in out and "CMVP" not in out
-
-
-def test_verify_of_a_file_that_is_not_a_statement_keeps_its_form(keys, tmp_path, capsys):
-    """A rule pack has no statement around it. Its signature proves the holder of the key and says
-    nothing about a module."""
-    public, secret = keys
-    pack = tmp_path / "p.yaml"
-    pack.write_text("id: x\n")
-    assert cli.main(["sign", str(pack), "--secret", str(secret)]) == 0
-    capsys.readouterr()
-    assert cli.main(["verify", str(pack), "--key", str(public)]) == 0
-    out = capsys.readouterr().out
-    assert out.startswith("OK: ") and "valid ML-DSA-65 signature" in out and "module" not in out.lower()
 
 
 def test_exact_schema_of_a_v3_statement(statement):
@@ -255,3 +242,101 @@ def test_a_stand_in_cannot_write_a_statement_with_another_module(keys, tmp_path,
     out.mkdir()
     assert cli.main(["attest", str(_tree(tmp_path)), "--secret", str(keys[1]), "-o", str(out / "a.json")]) == 2
     assert list(out.iterdir()) == []
+
+
+# --- one file, one kind: the content decides, and each other file is not accepted ---------------------
+PACK_TEXT = 'id: custom\nname: c\ncrypto_indicators:\n  - {id: md5, name: MD5, patterns: ["md5"]}\n'
+PACK_KEYS = {"id": "custom", "name": "c", "crypto_indicators": [{"id": "md5", "name": "MD5", "patterns": ["md5"]}]}
+
+
+def _old(doc: dict, **changes) -> dict:
+    """A statement of an earlier format: no module. Then one change to it."""
+    old = copy.deepcopy(doc)
+    old["schema_version"] = "2"
+    del old["signer"]
+    for key, value in changes.items():
+        if value is ...:
+            old.pop(key, None)
+        else:
+            old[key] = value
+    return old
+
+
+NOT_A_KIND = {
+    "another-type": lambda d: _old(d, type="pq-readiness-attestation-v2"),
+    "type-null": lambda d: _old(d, type=None),
+    "no-type": lambda d: _old(d, type=...),
+    "type-in-another-case": lambda d: _old(d, type="PQ-readiness-attestation"),
+    "inside-a-list": lambda d: [_old(d)],
+    "a-current-statement-with-another-type": lambda d: {**d, "type": "other"},
+    "a-statement-with-the-keys-of-a-pack": lambda d: {
+        **_old(d, type=...), **PACK_KEYS},
+    "a-pack-with-one-key-of-a-statement": lambda d: {**PACK_KEYS, "quantum_ready": True},
+}
+
+
+@pytest.mark.parametrize("case", sorted(NOT_A_KIND))
+def test_verify_does_not_accept_a_file_that_is_no_pack_and_no_accepted_statement(case, statement, capsys):
+    """The file does not choose the rule that judges it. A statement with a changed `type` field is
+    not a rule pack: it gets exit 1, and a gate that reads the exit code of `asc verify` stops."""
+    doc, path, public, secret = statement
+    changed = NOT_A_KIND[case](doc)
+    _resign(changed, path, secret)
+    capsys.readouterr()
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 1
+    captured = capsys.readouterr()
+    assert "signature: valid" in captured.out and "NOT ACCEPTED" in captured.out
+    assert "is not a rule pack and not a statement that this version accepts" in captured.err
+    assert "OK:" not in captured.out
+    ctx = ownreports.context_for(packs.load_pack(packs.resolve_pack("pq-readiness")))
+    assert ownreports.report_kind(changed, ctx) != "attestation"        # the exact schema agrees
+
+
+@pytest.mark.parametrize("text", ["id: t\nname: T\n", "hello\n", "[1, 2]\n", "{}\n", "a: b\n"])
+def test_verify_does_not_accept_a_signed_file_that_is_not_a_pack(text, keys, tmp_path, capsys):
+    public, secret = keys
+    f = tmp_path / "f.yaml"
+    f.write_text(text)
+    assert cli.main(["sign", str(f), "--secret", str(secret)]) == 0
+    capsys.readouterr()
+    assert cli.main(["verify", str(f), "--key", str(public)]) == 1
+    assert "is not a rule pack" in capsys.readouterr().err
+
+
+def test_verify_accepts_a_signed_rule_pack(keys, tmp_path, capsys):
+    public, secret = keys
+    pack = tmp_path / "custom.yaml"
+    pack.write_text(PACK_TEXT)
+    assert cli.main(["sign", str(pack), "--secret", str(secret)]) == 0
+    capsys.readouterr()
+    assert cli.main(["verify", str(pack), "--key", str(public)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("OK: ") and "valid ML-DSA-65 signature" in out and "module" not in out.lower()
+    assert cli.main(["verify", "pq-readiness", "--key", str(public)]) == 1       # the bundled pack is not signed
+
+
+def test_a_refused_statement_says_so_on_standard_output_too(statement, capsys):
+    """A person who reads standard output only must not read "valid" and stop."""
+    doc, path, public, secret = statement
+    _resign(_case(doc, "schema-2"), path, secret)
+    capsys.readouterr()
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out == ["signature: valid, statement: NOT ACCEPTED"]
+
+
+def test_signed_evidence_always_names_a_module(keys, tmp_path, monkeypatch):
+    """`_attestation_dict` can build a view with no signer block, for a screen. The path that signs
+    cannot: it takes the module from the checked info of the program."""
+    seen = []
+    real = cli._attestation_dict
+
+    def watch(*args, **kwargs):
+        seen.append(kwargs.get("module"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "_attestation_dict", watch)
+    pack = packs.load_pack(packs.resolve_pack("pq-readiness"))
+    attestation, _blob, _sig, _cbom = cli._signed_evidence(pack, str(_tree(tmp_path)), None, None, str(keys[1]),
+                                                           "c.json")
+    assert seen == [signing.module_block(signing.signer_info())] and attestation["signer"]["module"] == seen[0]

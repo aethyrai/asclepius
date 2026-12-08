@@ -10,6 +10,9 @@ import pytest
 
 from asclepius import cli, signing
 
+# a rule pack that a scan can use
+PACK = 'id: t\nname: T\ncrypto_indicators:\n  - {id: rsa, name: RSA, patterns: ["rsa"]}\n'
+
 
 def _located(monkeypatch, program: Path, digest: str) -> None:
     monkeypatch.setattr(signing, "_located", lambda: (program, digest))
@@ -64,7 +67,7 @@ def test_keygen_does_not_replace_a_file(keys, tmp_path):
 
 def test_keygen_sign_verify_through_the_commands(real_signer, tmp_path, capsys):
     secret, public, pack = tmp_path / "k.sec", tmp_path / "k.pub", tmp_path / "p.yaml"
-    pack.write_text("id: x\n")
+    pack.write_text(PACK)
     assert cli.main(["keygen", "--secret-out", str(secret), "--public-out", str(public)]) == 0
     err = capsys.readouterr().err
     assert "1952 bytes" in err and "32 bytes" in err and "ML-DSA-65" in err
@@ -72,7 +75,7 @@ def test_keygen_sign_verify_through_the_commands(real_signer, tmp_path, capsys):
     assert cli.main(["sign", str(pack), "--secret", str(secret)]) == 0
     assert (tmp_path / "p.yaml.sig").stat().st_size == 3309       # the raw signature, as before
     assert cli.main(["verify", str(pack), "--key", str(public)]) == 0
-    pack.write_text("id: y\n")
+    pack.write_text(PACK + "# changed\n")
     assert cli.main(["verify", str(pack), "--key", str(public)]) == 1
 
 
@@ -139,9 +142,7 @@ COMMANDS = {
 def _inputs(tmp_path) -> None:
     (tmp_path / "k.sec").write_bytes(bytes(32))
     (tmp_path / "k.pub").write_bytes(bytes(1952))
-    (tmp_path / "p.yaml").write_text(
-        "id: custom\nname: c\nversion: '1'\ncrypto_rules:\n  - id: md5\n    title: MD5\n    category: hash\n"
-        "    quantum: weakened\n    patterns: ['md5']\n")
+    (tmp_path / "p.yaml").write_text(PACK)
     (tmp_path / "p.yaml.sig").write_bytes(bytes(3309))
 
 
