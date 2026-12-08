@@ -1,6 +1,7 @@
 """No free-key map in a report schema; the order inside one score; the horizon source; the policy trace."""
 import json
 
+import fake_signer
 import pytest
 from _web import web_source
 
@@ -44,7 +45,7 @@ def test_a_jwk_in_sarif_run_properties_is_scanned():
 
 @pytest.mark.parametrize("key", ["controls", "plan_sections"])
 def test_a_jwk_in_attestation_controls_or_plan_sections_is_scanned(tmp_path, key):
-    att = cli._attestation_dict(PACK, str(tmp_path), "omb-m-26-15", None)
+    att = cli._attestation_dict(PACK, str(tmp_path), "omb-m-26-15", None, module=fake_signer.MODULE)
     assert ownreports.report_kind(att) == "attestation"
     att[key] = [dict(JWK)]
     assert ownreports.report_kind(att) is None
@@ -212,7 +213,7 @@ def test_algorithm_words_in_a_finding_of_a_fake_report_are_scanned(tmp_path, fin
 def test_algorithm_words_in_a_baseline_key_or_another_text_field_are_scanned():
     key = json.dumps(["quantum-vulnerable", CODE, "a.py"])
     assert not ownreports.is_own_report({"baseline_counts": {key: 1}})
-    att = cli._attestation_dict(PACK, ".", None, None)
+    att = cli._attestation_dict(PACK, ".", None, None, module=fake_signer.MODULE)
     assert ownreports.report_kind(att) == "attestation"
     for field, value in (("readiness_criterion", CODE), ("timestamp", CODE), ("version", CODE)):
         assert ownreports.report_kind({**att, field: value}) is None, field

@@ -7,6 +7,7 @@ each detail of the loaded pack, so a new rule whose text holds a guard word fail
 import copy
 import json
 
+import fake_signer
 import pytest
 
 from asclepius import cli, engine, ownreports, packs, report
@@ -65,7 +66,7 @@ def real(tmp_path_factory):
     tree.mkdir()
     (tree / "a.py").write_text(RSA)
     scanned = cli._pq_scan(PACK, str(tree))
-    att = cli._attestation_dict(PACK, str(tree), None, None, prescanned=scanned)
+    att = cli._attestation_dict(PACK, str(tree), None, None, prescanned=scanned, module=fake_signer.MODULE)
     res = cli._result_for(PACK, str(tree), scanned)
     cbom = json.loads(report.format_cbom(scanned[0]))
     for doc in (att, res, cbom):

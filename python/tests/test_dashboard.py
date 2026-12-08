@@ -62,12 +62,12 @@ def test_dashboard_build_signed_attestation_verifies(tmp_path, real_signer):
     assert att["signer"]["algorithm"] == signing.ALGORITHM
     assert att.get("controls"), "framework controls should be mapped for nist-800-53"
     # the build also writes the CBOM the attestation seals, and `asc verify --cbom` accepts it
-    assert att["schema_version"] == "2" and att["cbom"]["file"] == "attestation.cbom.json"
+    assert att["schema_version"] == "3" and att["cbom"]["file"] == "attestation.cbom.json"
     assert cli.main(["verify", str(out / "attestation.json"), "--key", str(pub_f),
                      "--cbom", str(out / "attestation.cbom.json")]) == 0
 
 
-def test_shipped_sample_is_schema_2_with_relative_paths():
+def test_shipped_sample_is_the_current_format_with_relative_paths():
     """The demo dataset comes from scripts/gen-web-sample.py over tests/fixtures/quantum-estate:
     current schema, the same findings in all three files, and no absolute (private) path."""
     from pathlib import Path
@@ -76,7 +76,7 @@ def test_shipped_sample_is_schema_2_with_relative_paths():
     att = json.loads((web / "attestation.sample.json").read_text())
     res = json.loads((web / "results.sample.json").read_text())
     js = (web / "sample-data.js").read_text()
-    assert att["schema_version"] == "2" and att["cbom"]["sha256"].startswith("sha256:")
+    assert att["schema_version"] == "3" and att["cbom"]["sha256"].startswith("sha256:")
     assert att["subject"]["path"] == "quantum-estate"
     assert len(att["findings"]) == len(res["findings"]) > 0
     assert {f["category"] for f in att["findings"]} >= {"quantum-vulnerable", "quantum-dependency"}
@@ -85,6 +85,11 @@ def test_shipped_sample_is_schema_2_with_relative_paths():
     assert all(not f["location"].startswith("/") for f in att["findings"] + res["findings"])
     marker = "export const ASC_SAMPLE = "
     assert json.loads(js[js.index(marker) + len(marker):].rstrip().rstrip(";"))["attestation"] == att
+    # the sample statement names its module, in one of the two forms that the tool writes
+    module = att["signer"]["module"]
+    assert signing.module_form(module)[0] in ("release", "development")
+    development = "from a DEVELOPMENT build of the signer program" in js[:js.index(marker)]
+    assert development == (module["release"] is False)       # the header says which form the sample is
 
 
 def test_dashboard_no_scan_build_omits_results(tmp_path):

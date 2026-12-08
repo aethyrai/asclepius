@@ -22,6 +22,10 @@ _ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm6
 # the platform of THIS machine: the tool refuses a program that names another one
 INFO["platform"] = f"{sys.platform}/{_ARCH.get(platform.machine().lower(), platform.machine().lower())}"
 DEV = {"module_build": "v1.26.0", "certificate": None, "release": False}
+# The module block of a statement (development form), for a test that builds a statement with no
+# signer program: `cli._attestation_dict(..., module=fake_signer.MODULE)`.
+MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0", "certificate": None,
+          "fips140_enabled": True, "release": False, "program": "asclepius-signer 0.2.0", "platform": "linux/amd64"}
 
 
 def make(directory: Path, name: str = "asclepius-signer", **config) -> tuple[Path, str]:

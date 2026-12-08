@@ -31,8 +31,13 @@ If the package is not on PyPI yet, install the wheel from a release:
 pip install "asclepius_scan-0.2.0-py3-none-any.whl[certs]"
 ```
 
-- `verify` adds `dilithium-py`, which `asc keygen`, `asc sign`, `asc attest` and `asc verify` need.
 - `certs` adds `cryptography`, which reads certificates and keys.
+- The package holds the signer program `asclepius-signer`, which `asc keygen`, `asc sign`,
+  `asc attest` and `asc verify` need. The package has a signer for three platforms: Linux on x86-64,
+  Linux on ARM64, and macOS on Apple silicon.
+- No signer exists for Windows or for a Mac with an Intel processor. An install from the source
+  tree has none either. There, a scan works, and each command that signs or verifies gives one line
+  and exit 2. A scan needs no signer.
 
 For a machine with no network, use the single file `asclepius.pyz` from a release. It needs only
 Python 3.9 or later:
@@ -40,6 +45,10 @@ Python 3.9 or later:
 ```
 python asclepius.pyz pq-scan .
 ```
+
+To sign with the single file, put the signer program of your platform from the same release beside
+it, for example `asclepius-signer-linux-amd64`, and run `chmod +x` on it. The tool compares the
+program with a digest inside `asclepius.pyz` before each run.
 
 ## Scan a project
 
@@ -148,10 +157,38 @@ and TLS settings, and declared dependencies. It states:
 control row is evidence. It is not an assessment of the control. See
 [docs/standards](docs/standards/README.md).
 
+`asc verify` prints three things, each on its own: that the signature is valid, what the statement
+says about its signer, and that the second is the signer's own statement. Exit 0: accepted. Exit 1:
+not accepted. Exit 2: the tool cannot check.
+
 ### What the signature does and does not give you
 
-- The signer is `dilithium-py`, pure Python. It has no validation certificate.
-- Its signing is not constant-time (CWE-208), so sign on a trusted machine.
+asclepius signs and verifies with the Go Cryptographic Module v1.26.0 (FIPS 140-3 certificate #5581),
+built from the certified source archive. The program refuses to work when FIPS 140-3 mode is off. A
+certificate holds on a tested or vendor-affirmed operational environment. asclepius does not examine
+your environment.
+
+- **The signing module.** The signer is the program `asclepius-signer`. It makes the key, signs and
+  verifies with ML-DSA-65 (FIPS 204). The record of the certificate is
+  [docs/standards/cmvp-5581-go-cryptographic-module.md](docs/standards/cmvp-5581-go-cryptographic-module.md).
+- **The statement names its module.** A statement has `schema_version` "3" and a block
+  `signer.module`: the module, its version, its build, the certificate, the state of FIPS 140-3 mode,
+  the program and the platform. The block is inside the signed bytes.
+- **The block is the signer's own statement.** It stops an honest build without the certified
+  module from a claim of the certificate. It does not stop a person who builds a changed signer that
+  writes the same text: the key is theirs, and the signature verifies. The proof for a third party
+  is the released program: its entry in `SHA256SUMS` and its build provenance.
+- **Your environment.** Compare your operating system and hardware with the tables of the security
+  policy. The record above says where they are.
+- **A statement of an earlier format.** A statement of format "2" names no module. `asc verify`
+  checks its signature, says that the signature is valid, and gives exit 1: the statement is not
+  accepted.
+- **A key of an earlier version.** A secret key file of an earlier version has 4,032 bytes. The tool
+  refuses it: run `asc keygen` again. A public key and a signature keep their form, so an old public
+  key still verifies an old signature of a rule pack.
+- **A hardened machine.** On Linux the tool runs the signer from memory. On macOS, and on a Linux
+  that forbids that, it runs a copy in a private temporary directory. If that directory is mounted
+  `noexec`, the tool says so: set `TMPDIR` to a directory that allows programs to run.
 - The signature shows that the files did not change after the signer made them. It does not show
   that the scan is complete. Read the coverage section of the attestation.
 - The bundled rule pack is not signed. Verify the release with `SHA256SUMS` and
@@ -243,6 +280,9 @@ from `TEMPLATE.yaml` in the package and read [docs/writing-packs.md](docs/writin
 asc validate my-rules.yaml
 asc pq-scan . --pack ./my-rules.yaml
 ```
+
+A signature of a rule pack is the raw signature in `<pack>.sig`, with no statement around it. It
+shows that the holder of the key signed the pack. It says nothing about the module that made it.
 
 To accept a pack only with a valid signature:
 

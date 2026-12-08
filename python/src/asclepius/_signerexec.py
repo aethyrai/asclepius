@@ -23,7 +23,6 @@ The program holds the path of a secret key, so the tool runs it only when it is 
 from __future__ import annotations
 
 import errno
-import fcntl
 import hashlib
 import os
 import shutil
@@ -114,6 +113,8 @@ def _from_memory(program: bytes, args: list[str], stdin: bytes, timeout: float) 
     create = getattr(os, "memfd_create", None)
     if create is None:
         return None
+    import fcntl  # POSIX only. A system with memfd_create has it.
+
     try:
         fd = create("asclepius-signer", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
     except OSError:

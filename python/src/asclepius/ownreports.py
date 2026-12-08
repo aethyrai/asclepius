@@ -252,7 +252,8 @@ def _valid(value: Any, schema: Any, ctx: Context) -> bool:
     a name in _RE (a narrow string) | "detail" | "int" | "bool" | "null" | "file-line" |
     ("or", a, b) | ("enum", frozenset) | ("list", item) | ("map", {key: schema}, required_keys) |
     ("props",) a list of {name, value} | ("propmap",) a map of property name to value |
-    ("unclassified",) | ("baseline",) | ("risk",) | ("controls",) | ("sarif-message",)."""
+    ("unclassified",) | ("baseline",) | ("risk",) | ("controls",) | ("sarif-message",) |
+    ("signer-module",) the module block of a signed statement."""
     if isinstance(schema, str):
         if schema == "path":
             return _path_ok(value, ctx)
@@ -303,6 +304,8 @@ def _valid(value: Any, schema: Any, ctx: Context) -> bool:
         return all(k in sample and _file_line_ok(v, ctx) for k, v in value.get("where", {}).items())
     if kind == "component-name":
         return isinstance(value, str) and len(value) <= 200     # checked with its component: _component_ok
+    if kind == "signer-module":
+        return signing.module_form(value)[0] is not None        # the rule of `asc verify`, in one place
     if kind == "anymap":
         return isinstance(value, dict) and all(isinstance(k, str) for k in value)
     if kind == "risk":
@@ -378,7 +381,7 @@ _COVERAGE = _map({
         "settings_note": _const(texts.SETTINGS_NOTE), "certificate_parser": "cert-parser"})
 
 _ATTESTATION = _map({
-    "schema_version": _const("2"), "tool": _const("asclepius"), "version": "version",
+    "schema_version": _const("3"), "tool": _const("asclepius"), "version": "version",
     "type": _const("pq-readiness-attestation"), "timestamp": "time",
     "subject": _map({"path": "path", "files_scanned": "int", "content_digest": "sha", "digest_truncated": "bool"}),
     "pack": _map({"id": "pack-id", "published": "date", "sha256": ("or", "sha", "null")}),
@@ -392,9 +395,11 @@ _ATTESTATION = _map({
     "framework": ("enum", frozenset(frameworks.CONTROLS)), "controls": ("controls",),
     "plan_sections": ("list", ("enum", frozenset(frameworks.OMB_M_26_15_SECTIONS))),
     "controls_note": ("enum", frozenset(frameworks.controls_note(k) for k in frameworks.CONTROLS)),
-    "signer": _map({"key_id": "sha", "algorithm": _const(signing.ALGORITHM)}),
+    # a signed statement always names the module that signed it: a release form or a development form
+    "signer": _map({"key_id": "sha", "algorithm": _const(signing.ALGORITHM), "module": ("signer-module",)},
+                   ("algorithm", "module")),
 }, ("schema_version", "tool", "version", "type", "timestamp", "subject", "pack", "quantum_ready",
-    "coverage", "summary", "findings"))
+    "coverage", "summary", "findings", "signer"))
 
 _RESULT = _map({
     "tool": _const("asclepius"), "version": "version", "pack": "pack-id", "targets_scanned": ("list", _TARGET),

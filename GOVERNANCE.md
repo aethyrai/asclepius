@@ -18,6 +18,12 @@ The project is hosted by Aethyr Research. The maintainers have the final decisio
 2. The maintainers look for agreement in the discussion.
 3. If there is no agreement, the maintainers decide. They write the reason in the issue.
 
+## Who merges a change
+
+While the project has one maintainer, a change by the maintainer merges when all checks pass. A change
+by a contributor is reviewed by the maintainer. When a second maintainer joins, each change needs the
+approval of a maintainer who is not its author.
+
 ## What a maintainer accepts
 
 Each change follows [CONTRIBUTING.md](CONTRIBUTING.md). Some changes have more rules.

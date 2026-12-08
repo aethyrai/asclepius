@@ -1,6 +1,7 @@
 """A rejected rule pattern, a key embedded in any text file, a hybrid IKE proposal."""
 import base64
 
+import fake_signer
 import pytest
 from _web import web_source
 
@@ -184,14 +185,14 @@ def test_a_base64_run_with_bad_padding_and_a_pack_file_are_skipped(tmp_path):
 # --- the signed document says what a control row means -------------------------------
 def test_the_attestation_says_that_a_control_row_is_evidence_not_an_assessment(tmp_path):
     (tmp_path / "a.py").write_text("shared = ML_KEM_768.encaps(pk)\n")
-    att = cli._attestation_dict(PACK, str(tmp_path), "cnsa-2.0", None)
+    att = cli._attestation_dict(PACK, str(tmp_path), "cnsa-2.0", None, module=fake_signer.MODULE)
     assert att["quantum_ready"] is True
     note = att["controls_note"]
     assert "EVIDENCE" in note and "not an assessment" in note
     assert "quantum_ready does not test" in note and "ML-KEM-768" in note
-    plain = cli._attestation_dict(PACK, str(tmp_path), "nist-800-53", None)["controls_note"]
+    plain = cli._attestation_dict(PACK, str(tmp_path), "nist-800-53", None, module=fake_signer.MODULE)["controls_note"]
     assert "EVIDENCE" in plain and "CNSA" not in plain
-    assert "controls_note" not in cli._attestation_dict(PACK, str(tmp_path), None, None)
+    assert "controls_note" not in cli._attestation_dict(PACK, str(tmp_path), None, None, module=fake_signer.MODULE)
     from pathlib import Path
 
     from asclepius import ownreports, tui

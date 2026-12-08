@@ -15,7 +15,12 @@ asc verify attestation.json --key k.pub --cbom attestation.cbom.json
 asc migrate . --framework omb-m-26-15
 ```
 
-The signer is `dilithium-py`, pure Python. It has no validation certificate, and its signing is not
-constant-time. Sign on a trusted machine.
+asclepius signs and verifies with the Go Cryptographic Module v1.26.0 (FIPS 140-3 certificate #5581),
+built from the certified source archive. The program refuses to work when FIPS 140-3 mode is off. A
+certificate holds on a tested or vendor-affirmed operational environment. asclepius does not examine
+your environment.
+
+The package has the signer program for Linux on x86-64, Linux on ARM64 and macOS on Apple silicon.
+On another platform a scan works, and the signing commands give one line and exit 2.
 
 Status: beta. Licence: Apache-2.0. The full documentation is in the repository README.

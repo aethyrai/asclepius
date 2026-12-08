@@ -53,7 +53,7 @@ def test_attest_produces_signed_verifiable_attestation(tmp_path):
     assert att.is_file() and (tmp_path / "att.json.sig").is_file()
     data = json.loads(att.read_text())
     assert data["type"] == "pq-readiness-attestation"
-    assert data["schema_version"] == "2"
+    assert data["schema_version"] == "3"
     assert data["quantum_ready"] is False        # RSA was found
     assert data["framework"] == "nist-800-171"
     assert data["controls"]                       # mapped to real requirements

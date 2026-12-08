@@ -6,7 +6,8 @@ Version 0.2.0 is a beta. This page lists what is not built. Each item is a good 
 
 | Item | Why it matters | Notes |
 |---|---|---|
-| A signer with a validation certificate | The signer is `dilithium-py`, pure Python, with no certificate and no constant-time signing. | A backend choice at run time: OpenSSL 3.5 through `cryptography`, wolfCrypt, or a Go helper. |
+| A signer for Windows | The signing commands refuse on Windows. A scan works there. | The certificate lists module builds for Windows. The project must build and test the signer program there. |
+| A signer for Intel Macs | The signing commands refuse on a Mac with an Intel processor. | The certificate lists no module build for that platform. It needs a later certificate. |
 | A syntax-tree scan for more languages | Only Python has one. For other languages a pattern can match a comment. | tree-sitter grammars for JavaScript, Go, Java and Rust. |
 | A scan of compiled programs and archives | The scan does not look inside a `.jar`, a `.whl` or a binary. It reports their count. | Symbol and string search in ELF, PE and Mach-O files. |
 | Network observations | A file scan does not know what a server negotiates. | Read a capture or a scanner export, and reconcile it with the CBOM. No live probe by default. |

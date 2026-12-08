@@ -159,7 +159,7 @@ def _check_info(info: object) -> dict:
                              f"{', '.join(certificates)}")
     if info["certificate"] is not None:
         raise SignatureError("the signer program is a development build and yet names a certificate")
-    if os.environ.get("ASCLEPIUS_DEV_SIGNER") != "1":
+    if not dev_allowed():
         raise SignatureError("the signer program is a development build: it is for the tests of asclepius, and "
                              "not for real evidence")
     return info
@@ -167,11 +167,11 @@ def _check_info(info: object) -> dict:
 
 def _checked() -> tuple[bytes, dict]:
     """The verified bytes of the signer program and its checked `info`. Raises SignatureError."""
-    from . import _signerexec
-
     located = _located()
     if located is None or not located[0].is_file():
-        raise SignatureError(_NO_PROGRAM)
+        raise SignatureError(_NO_PROGRAM)      # before any call that only a POSIX system has
+    from . import _signerexec
+
     program = _signerexec.verified_bytes(located[0], located[1])
     code, out, err = _signerexec.run_program(program, ["info"], b"")
     if code != 0:
@@ -199,6 +199,49 @@ def available() -> bool:
     except SignatureError:
         return False
     return True
+
+
+def dev_allowed() -> bool:
+    """True only inside the test suite of asclepius: the variable ASCLEPIUS_DEV_SIGNER is exactly "1".
+    Then the tool accepts a development build of the signer and its statements. No option sets it."""
+    return os.environ.get("ASCLEPIUS_DEV_SIGNER") == "1"
+
+
+_MODULE_KEYS = {"name", "version", "build", "certificate", "fips140_enabled", "release", "program", "platform"}
+_PROGRAM_TEXT = re.compile(rf"{re.escape(PROGRAM)} \d{{1,4}}\.\d{{1,4}}\.\d{{1,4}}")
+
+
+def module_form(module: object) -> tuple[str | None, str]:
+    """What the `signer.module` block of a statement is: ("release", ""), ("development", ""), or
+    (None, the reason that no version of this tool writes such a block).
+
+    ONE rule for `asc verify` and for the exact schema of the tool's own output (ownreports.py).
+    A release block names an accepted build and the certificate of that build. A development block
+    names an accepted or a development build, no certificate, and `"release": false`.
+    """
+    known = _builds()
+    if not isinstance(module, dict) or set(module) != _MODULE_KEYS:
+        return None, "the module block of this statement is not valid"
+    if module["name"] != known["module"] or module["version"] != known["module_version"]:
+        return None, f"this statement names another module than {known['module']} {known['module_version']}"
+    if module["fips140_enabled"] is not True:
+        return None, "this statement says that FIPS 140-3 mode was off"
+    if module["platform"] not in known["platforms"]:
+        return None, "this statement names a platform that is not supported"
+    if not isinstance(module["program"], str) or not _PROGRAM_TEXT.fullmatch(module["program"]):
+        return None, "this statement names another signer program"
+    certificates = {entry["build"]: entry["certificate"] for entry in known["accepted"]}
+    development = [entry["build"] for entry in known["development"]]
+    build, release, certificate = module["build"], module["release"], module["certificate"]
+    if release is True and isinstance(build, str) and build in certificates:
+        if certificate == certificates[build]:
+            return "release", ""
+        return None, "this statement does not name the certificate of its module build"
+    if release is False and isinstance(build, str) and build in [*certificates, *development]:
+        if certificate is None:
+            return "development", ""
+        return None, "this statement is from a development build and yet names a certificate"
+    return None, "this statement names a module build that this version does not accept"
 
 
 def module_block(info: dict) -> dict:

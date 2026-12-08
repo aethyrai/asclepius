@@ -81,13 +81,65 @@ def test_security_md_has_a_contact_address():
 
 def test_readme_states_the_limits():
     r = (ROOT / "README.md").read_text()
-    for s in ("dilithium-py", "not constant-time", "CWE-208", "is not signed", "declared dependencies",
+    for s in ("is not signed", "declared dependencies",
               "archive contents", "Apache-2.0", "SHA256SUMS", "gh attestation verify",
               "years past the federal migration deadline", "omb-m-26-15", "--require-signature"):
         assert s in r, s
     assert "validation-backed" not in r
     for removed in ("asc scan", "asc compile", "asc import", "asc update", "bin/asc.sh"):
         assert removed not in r, removed
+
+
+CLAIM = ("asclepius signs and verifies with the Go Cryptographic Module v1.26.0 (FIPS 140-3 certificate #5581), "
+         "built from the certified source archive. The program refuses to work when FIPS 140-3 mode is off. A "
+         "certificate holds on a tested or vendor-affirmed operational environment. asclepius does not examine your "
+         "environment.")
+MERGE_RULE = ("While the project has one maintainer, a change by the maintainer merges when all checks pass. A change "
+              "by a contributor is reviewed by the maintainer. When a second maintainer joins, each change needs the "
+              "approval of a maintainer who is not its author.")
+
+
+def _flat(name: str) -> str:
+    return " ".join((ROOT / name).read_text().split())
+
+
+def test_the_documents_state_the_claim_and_its_limit():
+    """The claim about the signing module has ONE wording, and each document that makes it also gives
+    its limits: the signer's own statement, the platforms, the key file, the rule pack signature."""
+    readme, security = _flat("README.md"), _flat("SECURITY.md")
+    for name in ("README.md", "SECURITY.md", "python/README.md"):
+        assert CLAIM in _flat(name), name
+    # no document names the earlier library as the signer, and no document offers the removed extra
+    for name in ("README.md", "SECURITY.md", "python/README.md", "docs/ROADMAP.md", "RELEASING.md"):
+        text = _flat(name)
+        assert "The signer is `dilithium-py`" not in text and "[verify" not in text, name
+    # the module block is the signer's own statement, and the proof for a third party is the release
+    for text in (readme, security):
+        assert "the signer's own statement" in text
+    assert "does not stop a person who builds a changed signer" in readme
+    assert "`SHA256SUMS`" in readme and "gh attestation verify" in readme
+    # the platforms, and what an install without the program does
+    for platform in ("Linux on x86-64", "Linux on ARM64", "macOS on Apple silicon"):
+        assert platform in readme, platform
+    assert "Windows" in readme and "Intel" in readme and "exit 2" in readme
+    assert "A scan needs no signer" in readme
+    # the key file, and a key of an earlier version
+    assert "The key file is yours to protect" in security and "externally loaded" in security
+    assert "4,032 bytes" in readme and "run `asc keygen` again" in readme
+    # a statement of an earlier format, and a signature of a rule pack
+    assert 'A statement of format "2"' in readme and "is not accepted" in readme
+    assert "says nothing about the module that made it" in readme
+    assert "TMPDIR" in readme and "noexec" in readme
+    log = _flat("CHANGELOG.md")
+    for text in ("asclepius-signer", "CMVP #5581", '`schema_version` "3"', "The extra `verify` is removed",
+                 "4,032 bytes", "`asc dashboard --build`"):
+        assert text in log, text
+    roadmap = _flat("docs/ROADMAP.md")
+    assert "A signer for Windows" in roadmap and "A signer for Intel Macs" in roadmap
+    assert "A signer with a validation certificate" not in roadmap
+    contributing = _flat("CONTRIBUTING.md")
+    assert MERGE_RULE in contributing and MERGE_RULE in _flat("GOVERNANCE.md")
+    assert "The coverage gate needs the signer program" in contributing
 
 
 def test_rust_advice_uses_public_crates():

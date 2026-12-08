@@ -1,6 +1,7 @@
 """Cipher selector keywords, fake report files, the SSH file match, and the tool's own output."""
 import json
 
+import fake_signer
 import pytest
 
 from asclepius import cli, configscan, engine, ownreports, packs
@@ -27,7 +28,7 @@ def test_the_review_tree_of_selector_keywords_is_not_quantum_ready(tmp_path, cap
     (b / "nginx.conf").write_text("ssl_protocols TLSv1.2;\nssl_ciphers HIGH:!aNULL:!MD5;\n")
     (b / "ssl.conf").write_text("SSLCipherSuite ALL:!ADH:!EXPORT:!SSLv2\nSSLProtocol -all +TLSv1.2\n")
     (b / "openssl.cnf").write_text("CipherString = DEFAULT@SECLEVEL=1\n")
-    att = cli._attestation_dict(PACK, str(b), None, None)
+    att = cli._attestation_dict(PACK, str(b), None, None, module=fake_signer.MODULE)
     assert att["quantum_ready"] is False and att["summary"]["quantum_vulnerable"] == 3
     assert cli.main(["pq-scan", str(b)]) == 0
     out = capsys.readouterr().out
