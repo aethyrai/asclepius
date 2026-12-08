@@ -139,6 +139,11 @@ def test_the_documents_state_the_claim_and_its_limit():
     assert "Each change needs a review" not in (ROOT / ".github" / "CODEOWNERS").read_text()
     assert "TMPDIR" in readme and "noexec" in readme
     log = _flat("CHANGELOG.md")
+    assert "the project no longer uses that library" in log
+    # no file names the earlier library as a dependency, in the package metadata or in the lock file
+    for name in ("python/pyproject.toml", "pyproject.toml", "python/uv.lock", "scripts/binary-constraints.txt",
+                 "scripts/build-binary.sh", ".github/workflows/release.yml", ".github/workflows/ci.yml"):
+        assert "dilithium" not in (ROOT / name).read_text().lower(), name
     for text in ("asclepius-signer", "CMVP #5581", '`schema_version` "3"', "The extra `verify` is removed",
                  "4,032 bytes", "`asc dashboard --build`"):
         assert text in log, text

@@ -178,7 +178,7 @@ def test_attest_missing_secret_exits_2(tmp_path, capsys):
     assert not out.exists()
 
 
-# Regression: a malformed (wrong-length) ML-DSA secret key made dilithium raise ValueError, which
+# Regression: a malformed (wrong-length) ML-DSA secret key once raised ValueError, which
 # escaped as a traceback with exit 1 — the "indicators found" code — instead of setup-failure 2.
 def test_attest_malformed_secret_key_exits_2(tmp_path, capsys, real_signer):
     root = _rsa_tree(tmp_path / "proj")

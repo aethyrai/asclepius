@@ -80,14 +80,14 @@ jobs:
           ./dist/asclepius.pyz --version
           ./dist/asclepius.pyz list-packs | tee /tmp/packs.txt
           grep -q pq-readiness /tmp/packs.txt
-          # Signature verification must work from the archive alone (-S -E: host site-packages
-          # off sys.path, so the bundled dilithium-py is what gets used).
+          # The binary must work from the archive alone (-S -E: host site-packages off sys.path).
+          # The commands that sign and verify need the signer program beside the binary.
           mkdir -p /tmp/empty-root
           python -S -E dist/asclepius.pyz pq-scan /tmp/empty-root
           python -S -E dist/asclepius.pyz keygen --secret-out /tmp/k.sec --public-out /tmp/k.pub
           python -S -E dist/asclepius.pyz attest /tmp/empty-root --secret /tmp/k.sec -o /tmp/att.json
           python -S -E dist/asclepius.pyz verify /tmp/att.json --key /tmp/k.pub
-          python -m zipfile -l dist/asclepius.pyz | grep -E 'licenses/(asclepius|pyyaml|dilithium_py)-'
+          python -m zipfile -l dist/asclepius.pyz | grep -E 'licenses/(asclepius|pyyaml)-'
           python -m zipfile -l dist/asclepius.pyz | grep -q 'licenses/asclepius-NOTICE'
           python -m zipfile -l dist/asclepius.pyz | grep -q 'licenses/atkinson-hyperlegible-OFL.txt'
 

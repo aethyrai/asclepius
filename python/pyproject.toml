@@ -31,10 +31,13 @@ dependencies = ["PyYAML>=6,<7"]
 schema = ["jsonschema>=4,<5"]
 # Certificate/key parsing for `asc pq-scan` (X.509 algorithm + key size).
 certs = ["cryptography>=42"]
-# dilithium-py is a TEST dependency: a second ML-DSA implementation that the tests compare with the
-# signer program (tests/test_signer_cross.py). The tool does not import it.
+# cryptography 48 or later has ML-DSA. The TESTS use it as a second implementation and compare it with
+# the signer program (tests/test_signer_cross.py). The tool does not use it for ML-DSA: the extra
+# `certs` above needs it only to read certificates and keys, and an older version does that.
+# cryptography 48 does not support Python 3.9.0 and 3.9.1. The package itself still does: on those
+# two patch versions the cross tests skip.
 dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.6", "mypy>=1.8", "jsonschema>=4,<5",
-       "dilithium-py>=1.0", "cryptography>=42"]
+       "cryptography>=48; python_full_version >= '3.9.2'"]
 
 [project.scripts]
 asc = "asclepius.cli:main"
