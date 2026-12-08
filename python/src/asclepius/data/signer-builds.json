@@ -1,0 +1,13 @@
+{
+  "algorithm": "ML-DSA-65",
+  "module": "Go Cryptographic Module",
+  "module_version": "v1.26.0",
+  "sign_with": "v1.26.0-cd900eea",
+  "accepted": [
+    {"build": "v1.26.0-cd900eea", "certificate": "CMVP #5581"}
+  ],
+  "development": [
+    {"build": "v1.26.0"}
+  ],
+  "platforms": ["linux/amd64", "linux/arm64", "darwin/arm64"]
+}
