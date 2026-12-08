@@ -76,6 +76,29 @@ node --test "python/tests/web/*.test.mjs"
 
 Give the pattern in quotes. A directory name in its place fails on Node 22.
 
+## The signer program
+
+The signer (`signer/`) is a small Go program that makes keys, signs and verifies. A scan does not
+need it. The signing commands and their tests do. Read [signer/README.md](signer/README.md) first.
+
+You need the Go version in `signer/GO_VERSION`, from <https://go.dev/dl/>. A system package can be
+another version, and the build script refuses another version.
+
+```
+cd signer
+GOTOOLCHAIN=local go vet ./...
+GOTOOLCHAIN=local go test ./...
+GOTOOLCHAIN=local go test -tags devmodule ./...
+cd ..
+sh scripts/build-signer.sh --dev python/src/asclepius/_bin
+sh scripts/check-signer.sh python/src/asclepius/_bin/asclepius-signer
+```
+
+`scripts/build-signer.sh --dev` gives a development build. It is for tests only: its output says
+`"release": false`, and the tool refuses it unless the variable `ASCLEPIUS_DEV_SIGNER=1` is set.
+The test suite sets that variable itself. Do not set it for real work. A release build needs a Go
+release that holds the certified source archive, and the script without `--dev` checks that.
+
 ## Rules for a change
 
 1. Write the test first. Run it, and see it fail.

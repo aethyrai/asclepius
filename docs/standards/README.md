@@ -1,7 +1,7 @@
 # Primary documents
 
-asclepius uses dates and section names from two United States government documents. This folder
-records what each document says, as verbatim quotes with page numbers. No value in the code comes
+asclepius uses dates, section names and the facts of its signing module from primary documents.
+This folder records what each document says, as verbatim quotes with page numbers. No value in the code comes
 from a summary or from a vendor article.
 
 | Document | File | Used by |
@@ -10,6 +10,7 @@ from a summary or from a vendor article.
 | NIST IR 8547 | [nist-ir-8547.md](nist-ir-8547.md) | The exposure score, the migration targets |
 | NSA CNSA 2.0 FAQ | [cnsa-2.0-faq.md](cnsa-2.0-faq.md) | The control list of `--framework cnsa-2.0` |
 | CMMC Assessment Guide, Level 2 | [cmmc-assessment-guide-l2.md](cmmc-assessment-guide-l2.md) | The control list of `--framework cmmc` |
+| FIPS 140-3 certificate #5581 and its security policy | [cmvp-5581-go-cryptographic-module.md](cmvp-5581-go-cryptographic-module.md) | The signer program (`signer/`) and its build script |
 
 ## Values that the code takes from these documents
 

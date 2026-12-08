@@ -21,3 +21,12 @@ copyright line of each font, then the licence text, which is the same in both. I
   154d50362016cc3e873eb21d242cd0772384c8f9 (2024-11-20), file fonts/webfonts/AtkinsonHyperlegibleMono[wght].woff2,
   shipped as AtkinsonHyperlegibleMono-Variable.woff2, SHA-256
   4cf41c5cacdb2e98311929f3a482e95b2299ca34e6f389e8968a9075e355d58a.
+
+The signer program (signer/, built as asclepius-signer) is a Go program. A built program contains
+the Go runtime and parts of the Go standard library, which include the Go Cryptographic Module:
+Copyright 2009 The Go Authors, under a BSD-style licence. The licence text is in signer/GO-LICENSE,
+unchanged from the file LICENSE of the Go distribution.
+
+The tests of the signer program use test vectors from the Automated Cryptographic Validation
+Protocol server of the National Institute of Standards and Technology (NIST), the source of that
+data. The file signer/testdata/README.md gives the source, the changes and the NIST notice.
