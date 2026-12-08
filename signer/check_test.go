@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/fips140"
 	"runtime"
 	"strings"
 	"testing"
@@ -8,8 +9,8 @@ import (
 
 // certified is the environment of a release program on a tested platform.
 func certified(platform string) Env {
-	return Env{HaveBuildInfo: true, BuildSetting: CertifiedBuild, GoVersion: "go1.27.5",
-		Platform: platform, FIPSEnabled: true}
+	return Env{HaveBuildInfo: true, BuildSetting: CertifiedBuild, ModuleVersion: ModuleVersion,
+		GoVersion: "go1.27.5", Platform: platform, FIPSEnabled: true}
 }
 
 type refusalCase struct {
@@ -22,8 +23,14 @@ type refusalCase struct {
 func notReady() []refusalCase {
 	cases := []refusalCase{
 		{"no build information", Env{Platform: "linux/amd64", FIPSEnabled: true}, []string{"no build information"}},
-		{"FIPS 140-3 mode off", Env{HaveBuildInfo: true, BuildSetting: CertifiedBuild, Platform: "linux/amd64"},
-			[]string{"FIPS 140-3 mode is off"}},
+		{"FIPS 140-3 mode off", Env{HaveBuildInfo: true, BuildSetting: CertifiedBuild, ModuleVersion: ModuleVersion,
+			Platform: "linux/amd64"}, []string{"FIPS 140-3 mode is off"}},
+	}
+	// The build setting is right and the module that runs has another version.
+	for _, version := range []string{"latest", "v1.0.0", "v1.26.1", ""} {
+		e := certified("linux/amd64")
+		e.ModuleVersion = version
+		cases = append(cases, refusalCase{"module version " + version, e, []string{`"` + version + `"`, ModuleVersion}})
 	}
 	for _, setting := range []string{"latest", "", "v1.0.0-c2097c7c", "v1.26.0-00000000", "off"} {
 		e := certified("linux/amd64")
@@ -60,11 +67,15 @@ func TestRefusalOrder(t *testing.T) {
 
 // Each check comes before the next one: an environment that fails all four names the first.
 func TestRefusalNamesTheFirstFailedCheck(t *testing.T) {
-	bad := Env{HaveBuildInfo: true, BuildSetting: "latest", Platform: "windows/amd64"}
-	if got := bad.Refusal(); !strings.Contains(got, `"latest"`) {
+	bad := Env{HaveBuildInfo: true, BuildSetting: "another", ModuleVersion: "latest", Platform: "windows/amd64"}
+	if got := bad.Refusal(); !strings.Contains(got, `"another"`) {
 		t.Errorf("want the build setting first, got %q", got)
 	}
 	bad.BuildSetting = CertifiedBuild
+	if got := bad.Refusal(); !strings.Contains(got, `"latest"`) {
+		t.Errorf("want the module version before the mode, got %q", got)
+	}
+	bad.ModuleVersion = ModuleVersion
 	if got := bad.Refusal(); !strings.Contains(got, "FIPS 140-3 mode is off") {
 		t.Errorf("want the mode before the platform, got %q", got)
 	}
@@ -74,7 +85,7 @@ func TestRefusalNamesTheFirstFailedCheck(t *testing.T) {
 	}
 }
 
-func TestPlatformsAreTheThreeOfTheCertificate(t *testing.T) {
+func TestPlatformsAreTheThreeThatTheProjectBuildsAndTests(t *testing.T) {
 	want := []string{"linux/amd64", "linux/arm64", "darwin/arm64"}
 	if strings.Join(Platforms, " ") != strings.Join(want, " ") {
 		t.Errorf("Platforms = %v", Platforms)
@@ -114,18 +125,21 @@ func TestInfoOfAnotherBuild(t *testing.T) {
 		if info.Ready || info.Reason == "" || info.Reason != c.env.Refusal() {
 			t.Errorf("%s: ready %v, reason %q", c.name, info.Ready, info.Reason)
 		}
-		if info.ModuleBuild != c.env.BuildSetting {
-			t.Errorf("%s: module_build %q is not the measured setting", c.name, info.ModuleBuild)
+		if info.ModuleBuild != c.env.BuildSetting || info.ModuleVersion != c.env.ModuleVersion {
+			t.Errorf("%s: module_build %q and module_version %q are not the measured values", c.name,
+				info.ModuleBuild, info.ModuleVersion)
 		}
-		if c.env.BuildSetting != CertifiedBuild && info.Certificate != nil {
-			t.Errorf("%s: a certificate for the setting %q", c.name, c.env.BuildSetting)
+		// A program that is not ready names no certificate, whatever its build setting is.
+		if info.Certificate != nil {
+			t.Errorf("%s: a certificate beside ready false", c.name)
 		}
 	}
 }
 
 func TestReadEnvMeasuresThisProcess(t *testing.T) {
 	e := readEnv()
-	if e.Platform != runtime.GOOS+"/"+runtime.GOARCH || e.GoVersion != runtime.Version() {
+	if e.Platform != runtime.GOOS+"/"+runtime.GOARCH || e.GoVersion != runtime.Version() ||
+		e.ModuleVersion != fips140.Version() || e.FIPSEnabled != fips140.Enabled() {
 		t.Errorf("readEnv() = %+v", e)
 	}
 	// A test binary has build information. Its module is not the certified archive unless the

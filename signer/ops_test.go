@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -192,7 +193,7 @@ func TestKeygenRefusesOnePathForBothFiles(t *testing.T) {
 
 func TestSignThenVerify(t *testing.T) {
 	secret, public := newKey(t)
-	for _, message := range [][]byte{[]byte("the evidence"), {}, bytes.Repeat([]byte{0, 255, '\n'}, 100000)} {
+	for _, message := range [][]byte{[]byte("the evidence"), {0}, bytes.Repeat([]byte{0, 255, '\n'}, 100000)} {
 		signature := signOf(t, secret, message)
 		if len(signature) != 3309 {
 			t.Fatalf("the signature has %d bytes", len(signature))
@@ -429,5 +430,114 @@ func TestKeygenKeepsFilesWhoseNamesStartWithADot(t *testing.T) {
 	}
 	if got := names(t, dir); len(got) != 2 || got[0] != ".k.pub" || got[1] != ".k.sec" {
 		t.Errorf("the directory has %v", got)
+	}
+}
+
+// A closed standard input reads as an empty message. No statement and no pack is empty.
+func TestAnEmptyMessageIsRefused(t *testing.T) {
+	secret, public := newKey(t)
+	sigFile := write(t, "m.sig", signOf(t, secret, []byte("m")))
+	code, stdout, stderr := runIn(ready, strings.NewReader(""), "sign", "--secret", secret, "--expect-build", CertifiedBuild)
+	refused(t, "sign", code, stdout, stderr)
+	if !strings.Contains(stderr, "empty") {
+		t.Errorf("stderr %q", stderr)
+	}
+	code, stdout, stderr = runIn(ready, strings.NewReader(""), "verify", "--public", public, "--signature", sigFile)
+	refused(t, "verify", code, stdout, stderr)
+}
+
+func TestKeygenNamesTheFileThatExists(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "k.pub")
+	if err := os.WriteFile(old, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, stderr := runIn(ready, strings.NewReader(""), "keygen", "--secret-out", filepath.Join(dir, "k.sec"), "--public-out", old)
+	if !strings.Contains(stderr, old+" exists: the program does not replace a file") || strings.Contains(stderr, ".tmp-") {
+		t.Errorf("stderr %q", stderr)
+	}
+}
+
+// A file system with no hard links (FAT, exFAT, some network mounts): keygen makes the final
+// name with an exclusive create.
+func TestKeygenOnAFileSystemWithNoHardLinks(t *testing.T) {
+	for _, errno := range []syscall.Errno{syscall.EPERM, syscall.ENOTSUP, syscall.EOPNOTSUPP, syscall.ENOSYS} {
+		linkFile = func(from, to string) error { return &os.LinkError{Op: "link", Old: from, New: to, Err: errno} }
+		t.Cleanup(func() { linkFile = os.Link })
+		dir := t.TempDir()
+		secret, public := filepath.Join(dir, "k.sec"), filepath.Join(dir, "k.pub")
+		code, _, stderr := runIn(ready, strings.NewReader(""), "keygen", "--secret-out", secret, "--public-out", public)
+		if code != 0 {
+			t.Fatalf("%v: exit %d: %s", errno, code, stderr)
+		}
+		if got := names(t, dir); len(got) != 2 {
+			t.Errorf("%v: the directory has %v", errno, got)
+		}
+		for path, want := range map[string]os.FileMode{secret: 0o600, public: 0o644} {
+			if st, _ := os.Stat(path); st.Mode().Perm() != want {
+				t.Errorf("%v: %s has mode %o", errno, path, st.Mode().Perm())
+			}
+		}
+		signature := signOf(t, secret, []byte("m"))
+		if code, _, _ := runIn(ready, strings.NewReader("m"), "verify", "--public", public, "--signature", write(t, "s", signature)); code != 0 {
+			t.Errorf("%v: the key pair does not verify", errno)
+		}
+		// It still does not replace a file, and a failure leaves nothing.
+		other := t.TempDir()
+		if err := os.WriteFile(filepath.Join(other, "k.pub"), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := runIn(ready, strings.NewReader(""), "keygen",
+			"--secret-out", filepath.Join(other, "k.sec"), "--public-out", filepath.Join(other, "k.pub"))
+		refused(t, "existing file, no hard links", code, stdout, stderr)
+		if got := names(t, other); len(got) != 1 {
+			t.Errorf("%v: after a refusal the directory has %v", errno, got)
+		}
+		if got, _ := os.ReadFile(filepath.Join(other, "k.pub")); string(got) != "old" {
+			t.Errorf("%v: the old file changed", errno)
+		}
+	}
+}
+
+func TestKeygenGivesAnotherLinkErrorAsItIs(t *testing.T) {
+	linkFile = func(from, to string) error { return &os.LinkError{Op: "link", Old: from, New: to, Err: syscall.EIO} }
+	t.Cleanup(func() { linkFile = os.Link })
+	dir := t.TempDir()
+	code, stdout, stderr := runIn(ready, strings.NewReader(""), "keygen",
+		"--secret-out", filepath.Join(dir, "k.sec"), "--public-out", filepath.Join(dir, "k.pub"))
+	refused(t, "link error", code, stdout, stderr)
+	if got := names(t, dir); len(got) != 0 {
+		t.Errorf("the directory has %v", got)
+	}
+}
+
+// A file system that cannot keep the mode 0600 (FAT with an open mount mask): no secret key there.
+func TestKeygenRefusesWhenTheSecretKeyCannotBePrivate(t *testing.T) {
+	chmodFile = func(f *os.File, _ os.FileMode) error { f.Chmod(0o644); return syscall.EPERM }
+	t.Cleanup(func() { chmodFile = (*os.File).Chmod })
+	dir := t.TempDir()
+	code, stdout, stderr := runIn(ready, strings.NewReader(""), "keygen",
+		"--secret-out", filepath.Join(dir, "k.sec"), "--public-out", filepath.Join(dir, "k.pub"))
+	refused(t, "open mode", code, stdout, stderr)
+	if !strings.Contains(stderr, "cannot keep the secret key private") {
+		t.Errorf("stderr %q", stderr)
+	}
+	if got := names(t, dir); len(got) != 0 {
+		t.Errorf("the directory has %v", got)
+	}
+}
+
+// A file system that refuses chmod and keeps each file private (FAT with a private mount mask).
+func TestKeygenWorksWhenChmodIsRefusedAndTheFilesArePrivate(t *testing.T) {
+	chmodFile = func(*os.File, os.FileMode) error { return syscall.EPERM }
+	t.Cleanup(func() { chmodFile = (*os.File).Chmod })
+	dir := t.TempDir()
+	code, _, stderr := runIn(ready, strings.NewReader(""), "keygen",
+		"--secret-out", filepath.Join(dir, "k.sec"), "--public-out", filepath.Join(dir, "k.pub"))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if st, _ := os.Stat(filepath.Join(dir, "k.sec")); st.Mode().Perm()&0o077 != 0 {
+		t.Errorf("the secret key has mode %o", st.Mode().Perm())
 	}
 }

@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // The sizes of ML-DSA-65 in this program. A secret key file holds the 32-byte seed.
@@ -76,6 +78,10 @@ func readMessage(stdin io.Reader) ([]byte, error) {
 	if len(message) > MaxMessage {
 		return nil, fmt.Errorf("the message is larger than %d bytes", MaxMessage)
 	}
+	// A closed standard input reads as no byte. No statement and no rule pack is empty.
+	if len(message) == 0 {
+		return nil, errors.New("the message is empty")
+	}
 	return message, nil
 }
 
@@ -92,6 +98,34 @@ func verifyMessage(public, message, signature []byte, context string) (bool, err
 	return mldsa.Verify(key, message, signature, &mldsa.Options{Context: context}) == nil, nil
 }
 
+// The tests put their own functions here: a file system with no hard links, or one that refuses chmod.
+var (
+	linkFile  = os.Link
+	chmodFile = (*os.File).Chmod
+)
+
+// fill writes data to a new file and sets its mode. A secret key must end private: a file system
+// that cannot keep the mode 0600 (FAT with an open mount mask) gets no secret key.
+func fill(f *os.File, data []byte, mode os.FileMode) error {
+	_, err := f.Write(data)
+	if err == nil {
+		// Some file systems refuse chmod. What counts is the mode that the file has, below.
+		_ = chmodFile(f, mode)
+		var st os.FileInfo
+		if st, err = f.Stat(); err == nil && mode&0o077 == 0 && st.Mode().Perm()&0o077 != 0 {
+			err = fmt.Errorf("this file system cannot keep the secret key private: the file has the mode %04o",
+				st.Mode().Perm())
+		}
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
 // writeNew writes data to a new temporary file beside path and gives its name.
 func writeNew(path string, data []byte, mode os.FileMode) (string, error) {
 	random := make([]byte, 8)
@@ -103,25 +137,42 @@ func writeNew(path string, data []byte, mode os.FileMode) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
+	if err := fill(f, data, mode); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
 	return tmp, nil
 }
 
+// place gives the complete temporary file its final name. It never replaces a file. A link does
+// that in one step. Where the file system has no hard links, an exclusive create does it.
+func place(tmp, path string, data []byte, mode os.FileMode) error {
+	exists := fmt.Errorf("%s exists: the program does not replace a file", path)
+	err := linkFile(tmp, path)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return exists
+	case !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.ENOTSUP) &&
+		!errors.Is(err, syscall.EOPNOTSUPP) && !errors.Is(err, syscall.ENOSYS):
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return exists
+	}
+	if err != nil {
+		return err
+	}
+	if err := fill(f, data, mode); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
 // keygen makes the two key files, or no file. answer goes to standard output at the end.
-// A link does not replace a file, so a file that exists stays as it is.
 func keygen(secretOut, publicOut string, answer []byte, stdout io.Writer) (err error) {
 	if filepath.Clean(secretOut) == filepath.Clean(publicOut) {
 		return errors.New("the secret key and the public key need two different files")
@@ -154,7 +205,7 @@ func keygen(secretOut, publicOut string, answer []byte, stdout io.Writer) (err e
 		temporary = append(temporary, tmp)
 	}
 	for i, target := range targets {
-		if err := os.Link(temporary[i], target.path); err != nil {
+		if err := place(temporary[i], target.path, target.data, target.mode); err != nil {
 			return err
 		}
 		final = append(final, target.path)
@@ -182,7 +233,8 @@ func sign(secretPath string, stdin io.Reader, info Info) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The program gives no signature that it cannot verify.
+	// The program gives no signature that it cannot verify. No test reaches the refusal below:
+	// it needs a fault in the module or in the machine.
 	if ok, err := verifyMessage(key.PublicKey().Bytes(), message, signature, ""); err != nil || !ok {
 		return nil, errors.New("the new signature does not verify")
 	}
