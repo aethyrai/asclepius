@@ -166,7 +166,8 @@ def test_the_documents_state_the_claim_and_its_limit():
     releasing = _flat("RELEASING.md")
     for text in ("signer/release-sha256.txt", "scripts/release-gate.py", "installs it with pip and with uv",
                  "signs in it, and then pushes it", "PyPI gets the three wheels and the source archive",
-                 "The job does not build the files again"):
+                 "The job does not build the files again", "gh attestation verify",
+                 "publish to PyPI after the switch to public"):
         assert text in releasing, text
 
 

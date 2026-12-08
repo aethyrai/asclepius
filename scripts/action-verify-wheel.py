@@ -7,10 +7,11 @@ The checksum file of a release proves that a download is whole. It does not prov
 is the code of the ref that the user pinned: a person who can replace a release asset can replace
 SHA256SUMS too. So the wheel must agree with the pinned tree, which that person cannot change:
 
-  - each file of the wheel under asclepius/ is the file of ACTION_PATH/python/src/asclepius, byte for
-    byte, and each Python file of that tree is in the wheel (the signer program aside);
-  - the wheel holds nothing else than asclepius/ and its own .dist-info, and its entry points are the
-    scripts of the tree;
+  - the files of the wheel under asclepius/ ARE the files of ACTION_PATH/python/src/asclepius: the
+    same set (caches aside), each byte for byte. asclepius/_bin/ holds the signer program and its
+    digest file, and nothing else;
+  - the wheel holds nothing else than asclepius/ and asclepius_scan-<version of the tree>.dist-info,
+    no member name two times, and its entry points are the scripts of the tree;
   - the signer program has the SHA-256 that ACTION_PATH/signer/release-sha256.txt gives for PLATFORM,
     and the digest file beside it names that value.
 
@@ -61,24 +62,29 @@ def main(argv: list[str]) -> None:
     want_entry = {"[console_scripts]"} | {f"{name} = {target}" for name, target in scripts.items()}
     references = dict(reversed(ln.split()) for ln in (action / "signer" / "release-sha256.txt").read_text().splitlines()
                       if ln.strip() and not ln.startswith("#"))
+    version = re.search(r'^version = "([^"]+)"$', pyproject, re.M)
     with zipfile.ZipFile(wheel_path) as wheel:
         names = [n for n in wheel.namelist() if not n.endswith("/")]
-        dist_info = {n.split("/")[0] for n in names if n.split("/")[0].endswith(".dist-info")}
-        if len(dist_info) != 1 or any(n.split("/")[0] not in ("asclepius", *dist_info) for n in names):
-            stop(3, "the wheel holds files outside asclepius/ and its .dist-info")
-        (info_dir,) = dist_info
+        if len(names) != len(set(names)):
+            stop(3, "the wheel has a member name two times")
+        info_dir = f"asclepius_scan-{version.group(1) if version else '?'}.dist-info"
+        if any(n.split("/")[0] not in ("asclepius", info_dir) for n in names):
+            stop(3, f"the wheel holds files outside asclepius/ and {info_dir}")
         entry = f"{info_dir}/entry_points.txt"
         if entry not in names or {ln.strip() for ln in wheel.read(entry).decode().splitlines() if ln.strip()} != want_entry:
             stop(3, "the entry points of the wheel are not the scripts of the pinned tree")
-        package = [n for n in names if n.startswith("asclepius/") and not n.startswith("asclepius/_bin/")]
-        for name in package:
-            local = tree / name[len("asclepius/"):]
-            if not local.is_file() or local.read_bytes() != wheel.read(name):
-                stop(3, f"{name} in the wheel is not the file of the pinned tree")
-        in_wheel = set(package)
-        for local in tree.rglob("*.py"):
-            if "__pycache__" not in local.parts and f"asclepius/{local.relative_to(tree).as_posix()}" not in in_wheel:
-                stop(3, f"the wheel has no {local.relative_to(tree)} of the pinned tree")
+        if sorted(n for n in names if n.startswith("asclepius/_bin/")) != [DIGEST, PROGRAM]:
+            stop(3, "asclepius/_bin/ of the wheel holds other files than the signer program and its digest")
+        package = {n[len("asclepius/"):] for n in names if n.startswith("asclepius/") and not n.startswith("asclepius/_bin/")}
+        files = {f.relative_to(tree).as_posix() for f in tree.rglob("*")
+                 if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"
+                 and f.relative_to(tree).parts[0] != "_bin"}
+        if package != files:
+            odd = sorted(package ^ files)[:3]
+            stop(3, f"the files of the wheel are not the files of the pinned tree (for example {odd})")
+        for name in sorted(package):
+            if (tree / name).read_bytes() != wheel.read(f"asclepius/{name}"):
+                stop(3, f"asclepius/{name} in the wheel is not the file of the pinned tree")
         want = references.get(f"asclepius-signer-{platform}")
         program = wheel.read(PROGRAM) if PROGRAM in names else b""
         got = hashlib.sha256(program).hexdigest()
