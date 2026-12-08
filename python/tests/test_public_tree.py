@@ -34,8 +34,9 @@ def _public_files():
 
 
 def test_no_internal_or_proprietary_text():
+    # "Non-Proprietary Security Policy" is the title of a public NIST document (docs/standards/).
     bad = [(str(p.relative_to(ROOT)), w) for p in _public_files() if p.is_file()
-           for w in FORBIDDEN if w.lower() in p.read_text(errors="ignore").lower()]
+           for w in FORBIDDEN if w.lower() in p.read_text(errors="ignore").lower().replace("non-proprietary", "")]
     assert bad == []
 
 

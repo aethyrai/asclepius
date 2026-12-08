@@ -78,6 +78,10 @@ Note for asclepius: `scripts/build-signer.sh` does these steps for a release. It
 digest of the archive, builds with `GOFIPS140=v1.26.0`, and requires the line
 `build GOFIPS140=v1.26.0-cd900eea` from `go version -m`. A mismatch stops the build.
 
+The Go command unpacks the archive into its module cache and compiles that copy. It does not compare
+the copy with the archive again. So the script builds from an empty module cache and an empty build
+cache each time. The archive that the script compared is then the source of the module.
+
 The Go release that holds the archive: none on 2026-12-08. Go 1.27.4, the newest release on that
 date, holds `lib/fips140/v1.26.0.zip`. That file has another digest, and a program that is built
 from it carries the line `build GOFIPS140=v1.26.0`. The certified archive is on the Go branch
