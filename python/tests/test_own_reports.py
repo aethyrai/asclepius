@@ -11,7 +11,7 @@ import pytest
 
 from asclepius import cli, engine, ownreports, packs
 
-pytest.importorskip("dilithium_py")
+pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 PACK = packs.load_pack(packs.resolve_pack("pq-readiness"))
 RSA = "key = rsa.generate_private_key(65537, 2048)\nshared = ML_KEM_768.encaps(pk)\n"

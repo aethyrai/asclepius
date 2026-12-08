@@ -22,13 +22,13 @@ Status: beta, version 0.2.0. Licence: Apache-2.0.
 ## Install
 
 ```
-pip install "asclepius-scan[verify,certs]"
+pip install "asclepius-scan[certs]"
 ```
 
 If the package is not on PyPI yet, install the wheel from a release:
 
 ```
-pip install "asclepius_scan-0.2.0-py3-none-any.whl[verify,certs]"
+pip install "asclepius_scan-0.2.0-py3-none-any.whl[certs]"
 ```
 
 - `verify` adds `dilithium-py`, which `asc keygen`, `asc sign`, `asc attest` and `asc verify` need.
@@ -205,7 +205,7 @@ It does not check the signature. Use `asc verify` for that.
 docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.2.0 pq-scan /scan
 ```
 
-The image has the `verify` and `certs` extras. It has no build-provenance attestation. The wheel and
+The image has the `certs` extra. It has no build-provenance attestation. The wheel and
 the single file `asclepius.pyz` have one.
 
 The single file `asclepius.pyz` has no certificate parser. It reports a key or a certificate without

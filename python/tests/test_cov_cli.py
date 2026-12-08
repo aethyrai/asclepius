@@ -48,7 +48,7 @@ def no_policy(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 def test_signature_status_without_trust_key(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_resolve_trust_key", lambda _k: None)
-    ok, why = cli._signature_status(tmp_path / "p.yaml", None)
+    ok, why = cli._signature_status(tmp_path / "p.yaml", None, ())
     assert ok is False and "no trust key" in why
 
 
@@ -57,7 +57,7 @@ def test_signature_status_without_signature_file(tmp_path):
     pack.write_bytes(PACK_YAML)
     key = tmp_path / "k.pub"
     key.write_bytes(b"PUB")
-    assert cli._signature_status(pack, str(key)) == (False, "no signature (p.yaml.sig)")
+    assert cli._signature_status(pack, str(key), ()) == (False, "no signature (p.yaml.sig)")
 
 
 @pytest.mark.parametrize(("verdict", "expected"), [(True, (True, "valid")), (False, (False, "signature INVALID"))])
@@ -67,8 +67,8 @@ def test_signature_status_reports_the_verdict(tmp_path, monkeypatch, verdict, ex
     (tmp_path / "p.yaml.sig").write_bytes(b"SIG")
     key = tmp_path / "k.pub"
     key.write_bytes(b"PUB")
-    monkeypatch.setattr(signing, "verify", lambda pub, data, sig: verdict)
-    assert cli._signature_status(pack, str(key)) == expected
+    monkeypatch.setattr(signing, "verify", lambda pub, data, sig, roots: verdict)
+    assert cli._signature_status(pack, str(key), ()) == expected
 
 
 def test_signature_status_backend_error_fails_closed(tmp_path, monkeypatch):
@@ -82,7 +82,7 @@ def test_signature_status_backend_error_fails_closed(tmp_path, monkeypatch):
         raise signing.SignatureError("no ML-DSA backend")
 
     monkeypatch.setattr(signing, "verify", boom)
-    assert cli._signature_status(pack, str(key)) == (False, "no ML-DSA backend")
+    assert cli._signature_status(pack, str(key), ()) == (False, "no ML-DSA backend")
 
 
 # ---------------------------------------------------------------------------
@@ -180,8 +180,7 @@ def test_attest_missing_secret_exits_2(tmp_path, capsys):
 
 # Regression: a malformed (wrong-length) ML-DSA secret key made dilithium raise ValueError, which
 # escaped as a traceback with exit 1 — the "indicators found" code — instead of setup-failure 2.
-def test_attest_malformed_secret_key_exits_2(tmp_path, capsys):
-    pytest.importorskip("dilithium_py")
+def test_attest_malformed_secret_key_exits_2(tmp_path, capsys, real_signer):
     root = _rsa_tree(tmp_path / "proj")
     sec = tmp_path / "bad.sec"
     sec.write_bytes(b"garbage")
@@ -191,8 +190,7 @@ def test_attest_malformed_secret_key_exits_2(tmp_path, capsys):
     assert not out.exists()
 
 
-def test_sign_malformed_secret_key_exits_2(tmp_path, capsys):
-    pytest.importorskip("dilithium_py")
+def test_sign_malformed_secret_key_exits_2(tmp_path, capsys, real_signer):
     pack = tmp_path / "p.yaml"
     pack.write_bytes(PACK_YAML)
     sec = tmp_path / "bad.sec"
@@ -202,8 +200,7 @@ def test_sign_malformed_secret_key_exits_2(tmp_path, capsys):
     assert not (tmp_path / "p.yaml.sig").exists()
 
 
-def test_dashboard_build_malformed_secret_key_exits_2(tmp_path, capsys):
-    pytest.importorskip("dilithium_py")
+def test_dashboard_build_malformed_secret_key_exits_2(tmp_path, capsys, real_signer):
     root = _rsa_tree(tmp_path / "proj")
     sec = tmp_path / "bad.sec"
     sec.write_bytes(b"garbage")

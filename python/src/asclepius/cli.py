@@ -31,8 +31,8 @@ from asclepius import (
 )
 
 
-def _resolve_trust_key(key_arg: str | None) -> bytes | None:
-    """Trust public key: --key, then $ASCLEPIUS_TRUST_KEY. No key ships with the tool.
+def _resolve_trust_key(key_arg: str | None) -> Path | None:
+    """Trust public key file: --key, then $ASCLEPIUS_TRUST_KEY. No key ships with the tool.
 
     An explicit --key is AUTHORITATIVE: if it's given but unreadable we FAIL (PackError → exit 2),
     never silently fall back to the env var — that would downgrade the trust anchor
@@ -41,12 +41,13 @@ def _resolve_trust_key(key_arg: str | None) -> bytes | None:
         raise packs.PackError(f"--key not found or unreadable: {key_arg}")
     for src in (key_arg, os.environ.get("ASCLEPIUS_TRUST_KEY")):
         if src and Path(src).is_file():
-            return Path(src).read_bytes()
+            return Path(src)
     return None
 
 
-def _signature_status(pack_path: Path, key_arg: str | None) -> tuple[bool, str]:
-    """(ok, reason) for the ML-DSA signature at `<pack_path>.sig` under the resolved trust key."""
+def _signature_status(pack_path: Path, key_arg: str | None, scan_roots: tuple[str, ...]) -> tuple[bool, str]:
+    """(ok, reason) for the ML-DSA signature at `<pack_path>.sig` under the resolved trust key.
+    `scan_roots`: the paths that this run scans. The signer program must be outside them."""
     pub = _resolve_trust_key(key_arg)
     if pub is None:
         return False, "no trust key (use --key or $ASCLEPIUS_TRUST_KEY)"
@@ -54,7 +55,7 @@ def _signature_status(pack_path: Path, key_arg: str | None) -> tuple[bool, str]:
     if not sig_path.is_file():
         return False, f"no signature ({sig_path.name})"
     try:
-        ok = signing.verify(pub, pack_path.read_bytes(), sig_path.read_bytes())
+        ok = signing.verify(pub, pack_path.read_bytes(), sig_path.read_bytes(), scan_roots)
     except signing.SignatureError as e:
         return False, str(e)
     return (ok, "valid") if ok else (False, "signature INVALID")
@@ -80,12 +81,13 @@ def _pattern_errors(pack: packs.Pack) -> list[str]:
     return errors
 
 
-def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = None) -> packs.Pack:
+def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = None,
+          scan_roots: tuple[str, ...] = ()) -> packs.Pack:
     """Load a pack. With `require_signature`, refuse it (PackError → exit 2) unless its `.sig`
     verifies under the trust key. The bundled pack ships unsigned: the flag is for a custom pack."""
     path = packs.resolve_pack(pack_arg)
     if require_signature:
-        ok, reason = _signature_status(path, key)
+        ok, reason = _signature_status(path, key, scan_roots)
         if not ok:
             raise packs.PackError(f"--require-signature: {path.name}: {reason}")
     pack = packs.load_pack(path)
@@ -103,8 +105,10 @@ def _load(pack_arg: str, *, require_signature: bool = False, key: str | None = N
 
 
 def _load_for(args: argparse.Namespace) -> packs.Pack:
+    # each command with a path to scan has it in `args.path`: the signer program must be outside it
+    path = getattr(args, "path", None)
     return _load(args.pack, require_signature=getattr(args, "require_signature", False),
-                 key=getattr(args, "key", None))
+                 key=getattr(args, "key", None), scan_roots=(path,) if isinstance(path, str) else ())
 
 
 def _load_risk(args: argparse.Namespace) -> risk.RiskConfig:
@@ -214,20 +218,6 @@ def _create_exclusive(path: Path, data: bytes, mode: int) -> None:
         f.write(data)
 
 
-def _write_new_key_files(secret: Path, sk: bytes, public: Path, pk: bytes) -> None:
-    """Write a new keypair: the secret key is 0600 (CWE-732) and no key file is ever overwritten —
-    a silent overwrite destroys the key that earlier evidence was signed with. Both or neither."""
-    for path in (secret, public):
-        if path.exists() or path.is_symlink():
-            raise FileExistsError(f"{path} already exists — refusing to overwrite a key file")
-    _create_exclusive(secret, sk, 0o600)
-    try:
-        _create_exclusive(public, pk, 0o644)
-    except OSError:
-        secret.unlink()
-        raise
-
-
 def _write_all(files: list[tuple[Path, bytes]]) -> None:
     """Write every file or none: temp files first, then renames. On an error, remove what was
     written (partial evidence — an attestation without its signature — must not stay on disk).
@@ -257,26 +247,31 @@ def _write_all(files: list[tuple[Path, bytes]]) -> None:
 
 
 def cmd_keygen(args: argparse.Namespace) -> int:
+    # The signer program writes the two files: the secret key with mode 0600 (CWE-732). It does not
+    # replace a file, and it makes the two files or no file.
     try:
-        pk, sk = signing.keygen()
+        info = signing.keygen(Path(args.secret_out), Path(args.public_out))
     except signing.SignatureError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    try:
-        _write_new_key_files(Path(args.secret_out), sk, Path(args.public_out), pk)
-    except OSError as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 2
-    print(f"public key -> {args.public_out} ({len(pk)} bytes, {signing.ALGORITHM})", file=sys.stderr)
-    print(f"SECRET key -> {args.secret_out} ({len(sk)} bytes) — keep offline and private", file=sys.stderr)
+    print(f"public key -> {args.public_out} ({signing.PUBLIC_KEY_BYTES} bytes, {signing.ALGORITHM})",
+          file=sys.stderr)
+    print(f"SECRET key -> {args.secret_out} ({signing.SECRET_KEY_BYTES} bytes) — keep offline and private",
+          file=sys.stderr)
+    print(f"made by {_module_line(info)}", file=sys.stderr)
     return 0
+
+
+def _module_line(info: dict) -> str:
+    """One line that names the module of the signer program, as the program stated it."""
+    certificate = info["certificate"] or "no certificate: a development build"
+    return f"{info['module']} {info['module_version']}, build {info['module_build']} ({certificate})"
 
 
 def cmd_sign(args: argparse.Namespace) -> int:
     try:
-        sk = Path(args.secret).read_bytes()
-        sig = signing.sign(sk, Path(args.pack).read_bytes())
-    except (signing.SignatureError, ValueError) as e:  # ValueError: malformed/wrong-length secret key
+        sig, info = signing.sign(Path(args.secret), Path(args.pack).read_bytes())
+    except signing.SignatureError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except OSError as e:
@@ -284,7 +279,7 @@ def cmd_sign(args: argparse.Namespace) -> int:
         return 2
     out = args.output or (str(args.pack) + ".sig")
     Path(out).write_bytes(sig)
-    print(f"signed -> {out} ({len(sig)} bytes, {signing.ALGORITHM})", file=sys.stderr)
+    print(f"signed -> {out} ({len(sig)} bytes, {signing.ALGORITHM}, {_module_line(info)})", file=sys.stderr)
     return 0
 
 
@@ -831,8 +826,8 @@ def _signed_evidence(pack: packs.Pack, path: str, framework: str | None, public:
     attestation = _attestation_dict(pack, path, framework, public, prescanned=scanned, risk_cfg=risk_cfg)
     attestation["cbom"] = {"file": cbom_name, "sha256": _sha256_tag(cbom)}
     blob = json.dumps(attestation, indent=2, sort_keys=True).encode("utf-8")
-    sig = signing.sign(Path(secret).read_bytes(), blob)
-    if public and not signing.verify(Path(public).read_bytes(), blob, sig):
+    sig, _info = signing.sign(Path(secret), blob, (path,))
+    if public and not signing.verify(Path(public), blob, sig, (path,)):
         # the signer key_id in the evidence comes from --public: it must be the key that verifies it
         raise signing.SignatureError(f"--public {public} does not match --secret (the signature does "
                                      "not verify under it)")
@@ -866,7 +861,7 @@ def cmd_attest(args: argparse.Namespace) -> int:
         attestation, blob, sig, cbom = _signed_evidence(
             pack, args.path, args.framework, args.public, args.secret, cbom_out.name, risk_cfg=risk_cfg)
         _write_all([(cbom_out, cbom), (out, blob), (sig_out, sig)])
-    except (signing.SignatureError, ValueError) as e:  # ValueError: malformed/wrong-length secret key
+    except signing.SignatureError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except OSError as e:
@@ -923,17 +918,16 @@ def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | 
     web = _web_assets_dir()
     if not (web / "index.html").is_file():
         raise packs.PackError(f"dashboard assets not found at {web} (reinstall asclepius)")
-    out_dir.mkdir(parents=True, exist_ok=True)
     runtime = WEB_RUNTIME
-    for name in runtime:
-        src = web / name
-        if src.is_file():
-            shutil.copy2(src, out_dir / name)
     manifest: dict = {"assets": [n for n in runtime if (web / n).is_file()], "scanned": None, "signed": False}
+    # Scan and sign BEFORE the first file is written: a signature that fails must leave no directory
+    # that looks like a build (an unsigned page in the place of the signed one that the user asked for).
+    data: list[tuple[str, str]] = []
+    evidence: list[tuple[Path, bytes]] = []
     if scan_path is not None and pack is not None:
         scanned = _pq_scan(pack, scan_path)   # ONE scan feeds results.json and the attestation
         result = _result_for(pack, scan_path, scanned, risk_cfg)
-        (out_dir / "results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        data.append(("results.json", json.dumps(result, indent=2)))
         manifest["scanned"] = scan_path
         manifest["findings"] = len(result.get("findings", []))
         # the migration plan as data, from the same scan: the page shows the plan, not only the findings
@@ -941,15 +935,24 @@ def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | 
 
         plan = mg.plan_data(scan_path, __version__, scanned[0], risk.Scorer(risk_cfg), framework,
                             _plan_inventory(pack, scanned[1], scanned[0]))
-        (out_dir / "migration.json").write_text(mg.format_json(plan), encoding="utf-8")
+        data.append(("migration.json", mg.format_json(plan)))
         manifest["migration"] = True
         if secret:
             _att, blob, sig, cbom = _signed_evidence(pack, scan_path, framework, public, secret,
                                                      "attestation.cbom.json", prescanned=scanned,
                                                      risk_cfg=risk_cfg)
-            _write_all([(out_dir / "attestation.cbom.json", cbom), (out_dir / "attestation.json", blob),
-                        (out_dir / "attestation.json.sig", sig)])
+            evidence = [(out_dir / "attestation.cbom.json", cbom), (out_dir / "attestation.json", blob),
+                        (out_dir / "attestation.json.sig", sig)]
             manifest["signed"] = True
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name in runtime:
+        src = web / name
+        if src.is_file():
+            shutil.copy2(src, out_dir / name)
+    for name, text in data:
+        (out_dir / name).write_text(text, encoding="utf-8")
+    if evidence:
+        _write_all(evidence)
     return manifest
 
 

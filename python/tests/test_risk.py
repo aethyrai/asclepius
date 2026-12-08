@@ -288,11 +288,9 @@ def test_dashboard_sorts_by_exposure_years():
     assert "Exposure" in js and "risk_inputs" in js
 
 
-def test_attest_and_dashboard_accept_a_policy(tree, tmp_path, monkeypatch):
-    pytest.importorskip("dilithium_py")
+def test_attest_and_dashboard_accept_a_policy(tree, tmp_path, monkeypatch, real_signer):
     monkeypatch.setattr(risk, "current_year", lambda: 2026)
-    pk, sk = signing.keygen()
-    (tmp_path / "k.sec").write_bytes(sk)
+    signing.keygen(tmp_path / "k.sec", tmp_path / "k.pub")
     pol = tmp_path / "p.yml"
     pol.write_text("risk: {data_lifetime_years: 25}\n")
     att = tmp_path / "att.json"

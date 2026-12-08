@@ -11,7 +11,7 @@ from _web import web_source
 
 from asclepius import cli, packs, signing, tui
 
-pytest.importorskip("dilithium_py")
+pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 RSA = "key = rsa.generate_private_key(65537, 2048)\n"
 
@@ -133,7 +133,7 @@ def test_keygen_refuses_to_overwrite_a_key_file(tmp_path, home, capsys, existing
     (tmp_path / existing).write_bytes(b"OLD KEY")
     assert cli.main(["keygen", "--secret-out", str(tmp_path / "k.sec"),
                      "--public-out", str(tmp_path / "k.pub")]) == 2
-    assert "already exists" in capsys.readouterr().err
+    assert f"{existing} exists: the program does not replace a file" in capsys.readouterr().err
     assert (tmp_path / existing).read_bytes() == b"OLD KEY"
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("k.")) == [existing]
 
@@ -146,9 +146,7 @@ def test_keygen_to_a_missing_directory_exits_2(tmp_path, home):
 
 # --- 5. CWE-345: --public must be the key that verifies the signature ---------------------------
 def _keypair(tmp_path, name):
-    pk, sk = signing.keygen()
-    (tmp_path / f"{name}.sec").write_bytes(sk)
-    (tmp_path / f"{name}.pub").write_bytes(pk)
+    signing.keygen(tmp_path / f"{name}.sec", tmp_path / f"{name}.pub")
     return tmp_path / f"{name}.sec", tmp_path / f"{name}.pub"
 
 
@@ -277,18 +275,11 @@ def test_dashboard_and_tui_show_the_hashes_and_the_excluded_classes():
         assert label in src
 
 
-def test_keygen_removes_the_secret_key_when_the_public_key_cannot_be_written(tmp_path, home, monkeypatch):
-    real = cli._create_exclusive
-
-    def flaky(path, data, mode):
-        if path.name == "k.pub":
-            raise OSError("disk full")
-        return real(path, data, mode)
-
-    monkeypatch.setattr(cli, "_create_exclusive", flaky)
+def test_keygen_leaves_no_secret_key_when_the_public_key_cannot_be_written(tmp_path, home):
+    """The signer program makes the two files or no file (its Go tests hold each failure path)."""
     assert cli.main(["keygen", "--secret-out", str(tmp_path / "k.sec"),
-                     "--public-out", str(tmp_path / "k.pub")]) == 2
-    assert not (tmp_path / "k.sec").exists()
+                     "--public-out", str(tmp_path / "missing" / "k.pub")]) == 2
+    assert list(tmp_path.glob("*k.sec*")) == []
 
 
 def test_write_all_cleanup_survives_a_file_that_is_already_gone(tmp_path, monkeypatch):

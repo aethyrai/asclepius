@@ -38,10 +38,8 @@ def main() -> None:
         result = cli._result_for(pack, str(tree), scanned)
         # the result names the rule file by its path on THIS machine: the sample names the bundled one
         result["pack_file"] = "asclepius/data/packs/" + Path(result["pack_file"]).name
-        pk, sk = signing.keygen()
         sec, pub = Path(tmp) / "k.sec", Path(tmp) / "k.pub"
-        sec.write_bytes(sk)
-        pub.write_bytes(pk)
+        signing.keygen(sec, pub)
         attestation, _blob, _sig, _cbom = cli._signed_evidence(
             pack, str(tree), "omb-m-26-15", str(pub), str(sec), "attestation.cbom.json", prescanned=scanned)
         text = json.dumps({"result": result, "attestation": attestation}, indent=2)

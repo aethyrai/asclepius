@@ -49,3 +49,13 @@ def real_signer():
     if _REAL_SIGNER is None:
         pytest.skip("this install has no signer program")
     return _REAL_SIGNER
+
+
+@pytest.fixture
+def keys(real_signer, tmp_path_factory):
+    """A new key pair from the real signer program: (public key file, secret key file)."""
+    from asclepius import signing
+
+    directory = tmp_path_factory.mktemp("keys")
+    signing.keygen(directory / "k.sec", directory / "k.pub")
+    return directory / "k.pub", directory / "k.sec"

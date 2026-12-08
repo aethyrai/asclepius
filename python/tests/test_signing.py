@@ -4,22 +4,11 @@ import pytest
 
 from asclepius import cli, signing
 
-pytestmark = pytest.mark.skipif(not signing._backend_available(), reason="ML-DSA backend not installed")
+pytestmark = pytest.mark.usefixtures("real_signer")   # the signing commands need the signer program
 
 
-def test_sign_verify_roundtrip():
-    pk, sk = signing.keygen()
-    msg = b"pack contents"
-    assert signing.verify(pk, msg, signing.sign(sk, msg))
-
-
-def test_tamper_and_wrong_key_rejected():
-    pk, sk = signing.keygen()
-    sig = signing.sign(sk, b"original")
-    assert signing.verify(pk, b"original", sig)
-    assert not signing.verify(pk, b"tampered", sig)        # message changed
-    other_pk, _ = signing.keygen()
-    assert not signing.verify(other_pk, b"original", sig)   # wrong key
+def test_algorithm_is_ml_dsa_65():
+    assert signing.ALGORITHM == "ML-DSA-65"
 
 
 def test_cli_keygen_sign_verify(tmp_path):
