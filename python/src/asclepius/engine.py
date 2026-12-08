@@ -801,6 +801,18 @@ def _analyze_cert(raw: bytes, full: str, have_crypto: bool, target: str) -> Find
                     return _finding_for_key(pubkey, None, "private key", full, target)
                 except Exception:
                     continue
+            # a pinned public key (SPKI or PKCS#1 RSA) and a certificate request name their key too
+            for pub_loader in (serialization.load_pem_public_key, serialization.load_der_public_key):
+                try:
+                    return _finding_for_key(pub_loader(raw), None, "public key", full, target)
+                except Exception:
+                    continue
+            for csr_loader in (x509.load_pem_x509_csr, x509.load_der_x509_csr):
+                try:
+                    return _finding_for_key(csr_loader(raw).public_key(), None, "certificate request", full,
+                                            target)
+                except Exception:
+                    continue
         except Exception:
             pass  # any parse/classify error → fall through to header detection
     # header-only fallback: either the [certs] extra is absent, OR it's present but the bytes didn't
@@ -824,9 +836,11 @@ def _analyze_cert(raw: bytes, full: str, have_crypto: bool, target: str) -> Find
 
 
 _MAX_EMBEDDED_KEYS_PER_FILE = 20
-# A PEM block is self-delimiting: BEGIN <label> … END <label>. Keys and certificates.
+# A PEM block is self-delimiting: BEGIN <label> … END <label>. Keys, certificates, certificate
+# requests, and public keys: a public key pinned in source code is a key to migrate too.
 _EMBEDDED_PEM = re.compile(
-    r"-----BEGIN ((?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY|CERTIFICATE)-----(.*?)-----END \1-----",
+    r"-----BEGIN ((?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY|CERTIFICATE|(?:NEW )?CERTIFICATE REQUEST"
+    r"|(?:RSA )?PUBLIC KEY)-----(.*?)-----END \1-----",
     re.DOTALL)
 # base64 of "-----BEGIN": a PEM block that is base64-encoded AGAIN, under any key name (a Kubernetes
 # Secret `tls.key`, a kubeconfig `client-key-data`, an environment variable)
@@ -835,9 +849,27 @@ _B64_WRAP = re.compile(r"(?<=[A-Za-z0-9+/])\r?\n[ \t]*(?=[A-Za-z0-9+/]{4,}={0,2}
 _EMBEDDED_NOTE = " (embedded in a text file)"
 
 
-def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) -> Finding:
+def _parses_as_key_material(pem: bytes) -> bool:
+    """True when the library reads the block as a certificate, a public key or a certificate request.
+    Such a block with no finding has a post-quantum or unknown key (an ML-DSA certificate, a pinned
+    ML-DSA key): that is not "unparsed" material. The caller has the [certs] extra."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    for loader in (x509.load_pem_x509_certificate, serialization.load_pem_public_key, x509.load_pem_x509_csr):
+        try:
+            loader(pem)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) -> Finding | None:
     found = _analyze_cert(pem, loc, have_crypto, target)
     private = b"PRIVATE KEY-----" in pem[:64]
+    if found is None and not private and have_crypto and _parses_as_key_material(pem):
+        return None
     if found is None or (private and found.confidence == "low"):
         # A PEM private-key block is CERTAIN key material even when its body does not parse (an
         # encrypted key, a key split over string literals). The use is certain and only the type is
@@ -909,7 +941,9 @@ def scan_embedded_keys(roots: list[str], target: str = "certs") -> list[Finding]
                     continue
                 for pos, pem in _pem_blocks(text)[:_MAX_EMBEDDED_KEYS_PER_FILE]:
                     line = text.count("\n", 0, pos) + 1
-                    out.append(_embedded_key_finding(pem, f"{full}:{line}", have_crypto, target))
+                    found = _embedded_key_finding(pem, f"{full}:{line}", have_crypto, target)
+                    if found is not None:
+                        out.append(found)
     return out
 
 

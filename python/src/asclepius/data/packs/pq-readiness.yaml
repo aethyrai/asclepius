@@ -37,7 +37,8 @@ crypto_indicators:
       - 'generateKeyPair(Sync)?\(\s*[''"]rsa'                            # Node.js crypto (rsa, rsa-pss)
       - '\b(public|private)(En|De)crypt\('                                # Node.js crypto RSA encryption
       - 'createSign\(|createVerify\('                                    # Node.js crypto (RSA/ECDSA/DSA keys)
-      - 'key_type\s*[=:]\s*[''"]?rsa\b'                                 # Vault PKI / Terraform
+      - 'key_type\s*[=:]\s*[''"]?(?-i:rsa)\b'                           # Vault PKI (lower case; Azure is the cloud-kms rule)
+      - '(?:\b|_)(?:PKCS_RSA_(?:PSS_)?SHA\d+|RSA_PKCS1_(?:\d+_\d+_)?SHA\d+|RSA_PSS_(?:\d+_\d+_)?SHA\d+)\b'  # Rust ring / rcgen
 
   - id: ecc
     name: Elliptic-curve crypto (ECDSA/ECDH/EC — Shor-breakable)
@@ -45,7 +46,7 @@ crypto_indicators:
     advice: "use ML-KEM / ML-DSA"
     patterns:
       - 'ec\.generate_private_key'
-      - '\becdsa\b|\becdh\b'
+      - '(?:\b|_)(?:ecdsa|ecdh)(?:\b|_)'                                 # incl. PKCS_ECDSA_P256_SHA256, ECDH_P256
       - 'crypto/ecdsa|crypto/elliptic'
       - 'EC_KEY_new|EC_KEY_generate_key|EVP_PKEY_EC'                      # OpenSSL low-level
       - 'secp(192|224|256|384|521)[kr]1|prime(192|256)v1|brainpoolP\d+(r|t)1|nistp(256|384|521)'
@@ -60,7 +61,7 @@ crypto_indicators:
       - 'CKM_EC[C_]|CKM_ECDSA'                                            # PKCS#11 / HSM mechanism
       - 'generateKeyPair(Sync)?\(\s*[''"]ec[''"]'                         # Node.js crypto
       - '\bschnorr|bip-?340'                                              # Schnorr over secp256k1 (Nostr, Bitcoin)
-      - 'key_type\s*[=:]\s*[''"]?ec\b'                                  # Vault PKI / Terraform
+      - 'key_type\s*[=:]\s*[''"]?(?-i:ec)\b'                            # Vault PKI (lower case; Azure is the cloud-kms rule)
 
   - id: curve25519
     name: Curve25519 family — Ed25519/X25519 (classical ECC, Shor-breakable)
@@ -182,11 +183,32 @@ crypto_indicators:
       # gcloud CLI writes the algorithm in lower case with hyphens
       - '--default-algorithm[=\s]\s*(?:rsa-sign|rsa-decrypt|ec-sign)-[a-z0-9-]+'
       # Azure Key Vault: Terraform key_type, CLI --kty, SDK KeyType
-      - 'key_type\W{1,4}(?:RSA-HSM|RSA|EC-HSM|EC)\b'
+      # Azure writes the key type in upper case. Vault PKI writes `rsa` / `ec` in lower case: those
+      # are the rsa and ecc rules, so the two never give two findings for one line.
+      - 'key_type\W{1,4}(?-i:RSA-HSM|RSA|EC-HSM|EC)\b'
       - '--kty\s+(?:RSA|EC)(?:-HSM)?\b'
       - 'KeyType\.(?:RsaHsm|Rsa|EcHsm|Ec)\b'
-      # Azure Bicep / ARM: kty in single quotes (a JWK uses double quotes: that is the jwk rule)
+      # Bicep is the azure-key-vault-bicep rule: `kty: 'EC'` is also a JWK in JavaScript.
+
+  # A Key Vault key in Bicep. `kty: 'EC'` is the same text as a JWK in JavaScript, so the file type
+  # decides: here a .bicep file, and the jwk-js rule for JavaScript and TypeScript.
+  - id: azure-key-vault-bicep
+    name: Azure Key Vault key in Bicep (classical RSA/EC key type)
+    status: vulnerable
+    advice: "create the key with a post-quantum key type when Key Vault offers it"
+    file_globs: ["*.bicep"]
+    patterns:
       - "\\bkty\\s*:\\s*'(?:RSA|EC)(?:-HSM)?'"
+
+  # A JWK written as a JavaScript or TypeScript object: the key `kty` has no quotes. The jwk rule
+  # covers JSON, where the key has quotes.
+  - id: jwk-js
+    name: JSON Web Key in JavaScript or TypeScript with classical key type (RSA/EC/OKP — Shor-breakable)
+    status: vulnerable
+    advice: "JWK kty RSA/EC and OKP(Ed25519/Ed448) are classical; plan PQ keys"
+    file_globs: ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx"]
+    patterns:
+      - '\bkty\s*:\s*[''"`](?:RSA|EC|OKP)[''"`]'
 
   - id: pkcs11
     name: PKCS#11 classical mechanism or key type (RSA/EC/DH/DSA)

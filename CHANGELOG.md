@@ -7,6 +7,11 @@ The first public release. asclepius has one job: post-quantum readiness.
 - **A scan for quantum-vulnerable cryptography.** Source code, certificates and keys, keys inside
   other files, SSH and TLS settings, cloud and VPN settings, and dependency manifests.
   Technical: `asc pq-scan`, with text, JSON, SARIF and CycloneDX CBOM output. Exit codes 0, 1 and 2.
+  A public key or a certificate request in a text file, and a `.csr` file, give their key type and
+  size. A post-quantum key, certificate or request gives no finding. A constant name such as
+  `PKCS_ECDSA_P256_SHA256` or `RSA_PKCS1_2048_8192_SHA256` (Rust ring, rcgen) is found. A key type
+  has one rule for each source: Vault PKI (`key_type = "ec"`), Azure (`key_type = "EC"`), Bicep
+  (`azure-key-vault-bicep`) and a JWK in JavaScript or TypeScript (`jwk-js`).
 - **A reader for SSH and TLS settings.** It knows the directives, so a removal is not a finding and a
   keyword such as `HIGH` is one.
   Technical: `configscan.py`, the pack table `config_algorithms`. An unclassified name or a templated
@@ -29,7 +34,8 @@ The first public release. asclepius has one job: post-quantum readiness.
   Technical: `risk.py`, `exposure` in each output, `risk_inputs`, the policy block `risk:`.
 - **A migration plan.** Also in the format of OMB Memorandum M-26-15.
   Technical: `asc migrate`, `asc migrate --framework omb-m-26-15`. The plan is built one time as
-  data: `migration.json`, `MIGRATION_PLAN.md` and `scaffold/` are three views of it.
+  data: `migration.json`, `MIGRATION_PLAN.md` and `scaffold/` are three views of it. A location in the
+  plan is high confidence. A low-confidence match is a mention.
 - **Signed evidence.** One signature covers the statement and the inventory.
   Technical: `asc attest` and `asc verify --cbom`, ML-DSA-65 (FIPS 204), attestation `schema_version`
   "3" with `cbom.sha256`, `pack.sha256`, `coverage` and `signer.module`.
