@@ -15,8 +15,11 @@ Run one command and a dashboard opens in your browser. It has four views:
    `file:line` where each occurs.
 3. **Migration** — the inventory by transition state (Shor-breakable, Grover-weakened, post-quantum,
    dependencies), with the post-quantum target for each, filtered by module.
-4. **Evidence** — the attestation as the file states it, the integrity check, and the disclosed scope:
-   which directories were skipped, how deep the scan looked, and what it does not cover.
+4. **Evidence** — the attestation as the file states it, the signing module that it names, the
+   integrity check, and the disclosed scope: which directories were skipped, how deep the scan
+   looked, and what it does not cover. The module block is the signer's own statement. The page
+   compares it with the list of builds that this asclepius accepts (`signer-builds.js`, generated
+   from `data/signer-builds.json`), and shows "unknown" for another build. It checks no signature.
 
 Each block says where its data comes from: the signed attestation, or `results.json`, which is not
 signed. The address holds the view, the filters and the open item, so Back works and a link opens
@@ -116,7 +119,8 @@ modules only from a server, so open the page with `asc dashboard` or `asc dashbo
 | `app.js` | the wiring: the only owner of state, the render loop, the keyboard and the file drop |
 | `model.js` | a scan result and an attestation to a view model (pure: no DOM) |
 | `route.js` | the address of the page to its state and back (pure) |
-| `integrity.js` | the SHA-256 and consistency checks of the integrity panel (pure) |
+| `integrity.js` | the SHA-256 and consistency checks of the integrity panel, and the signing module that a statement names (pure) |
+| `signer-builds.js` | the module builds that this version accepts: generated from `data/signer-builds.json` by `scripts/gen-web-sample.py` |
 | `loader.js` | dropped and picked files, and the files that `asc dashboard` serves |
 | `dom.js` | the one DOM helper: text from data becomes text nodes only |
 | `ui.js` | small helpers that every view shares |

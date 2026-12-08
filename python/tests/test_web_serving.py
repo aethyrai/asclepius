@@ -316,3 +316,24 @@ def test_serve_refuses_a_data_file_that_is_a_link_or_not_a_regular_file(built, t
     assert "attestation.json is a symbolic link or not a regular file" in cli._serve_refusal(built)
     (built / "attestation.json").rmdir()
     assert cli._serve_refusal(built) is None                # an absent data file is not an error
+
+
+def test_the_page_has_the_list_of_builds_of_the_tool():
+    """web/signer-builds.js is generated from data/signer-builds.json (scripts/gen-web-sample.py): the page
+    and the tool accept the same builds. It is a runtime file, so --serve checks its bytes."""
+    web = Path(cli.__file__).resolve().parent / "web"
+    text = (web / "signer-builds.js").read_text()
+    marker = "export const SIGNER_BUILDS = "
+    data = json.loads(text[text.index(marker) + len(marker):].rstrip().rstrip(";"))
+    assert data == json.loads((web.parent / "data" / "signer-builds.json").read_text())
+    assert "signer-builds.js" in cli.WEB_RUNTIME
+
+
+def test_serve_refuses_a_changed_list_of_builds(built, tmp_path, capsys, monkeypatch):
+    """A served folder cannot bring its own list of accepted builds."""
+    monkeypatch.setattr(cli, "_load_for", lambda _a: pytest.fail("--serve needs no rule pack"))
+    js = built / "signer-builds.js"
+    js.write_text(js.read_text().replace("v1.26.0-cd900eea", "v9.9.9-00000000"))
+    capsys.readouterr()
+    assert cli.main(["dashboard", "--serve", str(built), "--no-open", "--port", "0"]) == 2
+    assert "signer-builds.js is not the file of this asclepius" in capsys.readouterr().err

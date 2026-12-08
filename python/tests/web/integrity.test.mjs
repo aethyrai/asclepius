@@ -156,3 +156,55 @@ test("a set-aside count that is not a whole number is not stated", () => {
     assert.equal(r.policyInfo, null);
   }
 });
+
+// ---- the signing module that a statement names, as stated by the file ----
+const { moduleStatement } = await webModule("integrity.js");
+const { SIGNER_BUILDS } = await webModule("signer-builds.js");
+const RELEASE = { name: "Go Cryptographic Module", version: "v1.26.0", build: "v1.26.0-cd900eea", certificate: "CMVP #5581",
+  fips140_enabled: true, release: true, program: "asclepius-signer 0.2.0", platform: "linux/amd64" };
+const stmt = (module) => ({ schema_version: "3", signer: module === undefined ? { algorithm: "ML-DSA-65" } : { algorithm: "ML-DSA-65", module } });
+
+test("the list of builds of the page is the list of the tool", () => {
+  assert.deepEqual(SIGNER_BUILDS.accepted, [{ build: "v1.26.0-cd900eea", certificate: "CMVP #5581" }]);
+  assert.deepEqual(SIGNER_BUILDS.platforms, ["linux/amd64", "linux/arm64", "darwin/arm64"]);
+});
+
+test("a release statement: the module and its certificate, as stated", () => {
+  const r = moduleStatement(stmt(RELEASE));
+  assert.equal(r.state, "release");
+  assert.match(r.summary, /^Go Cryptographic Module v1\.26\.0, build v1\.26\.0-cd900eea, certificate CMVP #5581$/);
+  assert.deepEqual(r.fields.map(([k]) => k), ["name", "version", "build", "certificate", "fips140_enabled", "release", "program", "platform"]);
+  assert.deepEqual(r.fields.find(([k]) => k === "platform"), ["platform", "linux/amd64"]);
+});
+
+test("a development statement names no certificate", () => {
+  const r = moduleStatement(stmt({ ...RELEASE, release: false, certificate: null }));
+  assert.equal(r.state, "development");
+  assert.match(r.summary, /development build of the signer/);
+  assert.doesNotMatch(r.summary, /CMVP/);
+});
+
+test("a build that this asclepius does not list is unknown", () => {
+  for (const module of [{ ...RELEASE, build: "v1.26.0-00000000" }, { ...RELEASE, certificate: "CMVP #1" },
+    { ...RELEASE, release: false }, { ...RELEASE, release: "true" }, { ...RELEASE, build: ["v1.26.0-cd900eea"] }, "a string", 7]) {
+    const r = moduleStatement(stmt(module));
+    assert.equal(r.state, "unknown", JSON.stringify(module));
+    assert.match(r.summary, /^unknown/);
+  }
+});
+
+test("a statement of an earlier format names no signing module", () => {
+  for (const a of [{ schema_version: "2", signer: { algorithm: "ML-DSA-65" } }, { schema_version: "2" }, stmt(undefined), null]) {
+    const r = moduleStatement(a);
+    assert.equal(r.state, "none");
+    assert.equal(r.summary, "this statement names no signing module");
+    assert.deepEqual(r.fields, []);
+  }
+});
+
+test("a hostile field is text, not markup, and has a bounded length", () => {
+  const r = moduleStatement(stmt({ ...RELEASE, program: "<img src=x onerror=alert(1)>" + "x".repeat(500) }));
+  const program = r.fields.find(([k]) => k === "program")[1];
+  assert.ok(program.length <= 200);
+  assert.equal(r.state, "unknown");
+});

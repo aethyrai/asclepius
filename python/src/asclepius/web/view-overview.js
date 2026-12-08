@@ -3,6 +3,7 @@
 import { el } from "./dom.js";
 import { statusOf, coverageLimits } from "./model.js";
 import { lbl, dotEl, sourceTag, plural, pct } from "./ui.js";
+import { moduleStatement } from "./integrity.js";
 
 const WORD = {
   "ready": { title: "Quantum-ready", tone: "safe", mark: "✓" },
@@ -42,6 +43,7 @@ function determination(st, w, a, act) {
       : "The file states no signer (made without --public)";
     card.appendChild(el("p", { class: "ov-line" },
       (subj.path || "subject not stated") + ", " + files + ". " + who + ", and the time " + (a.timestamp || "not stated") + "."));
+    card.appendChild(el("p", { class: "ov-line" }, "Signing module, as stated by the file: " + moduleStatement(a).summary + "."));
     card.appendChild(el("p", { class: "ov-evidence" }, "As stated by the loaded file. This page does not check the signature. Run ",
       el("code", { class: "m" }, "asc verify attestation.json --key <public key>"), " to check it."));
     card.appendChild(el("div", { class: "ov-actions" },

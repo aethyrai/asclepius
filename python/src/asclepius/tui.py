@@ -275,6 +275,25 @@ def _draw_loading(stdscr, frame: int, subject: str) -> None:
     put(maxy - 1, 2, "press q to cancel", DM)
 
 
+def _module_lines(signer: dict) -> tuple[str, str]:
+    """The signing module that a statement names, as stated by the file, by the rule of `asc verify`.
+    The terminal dashboard checks no signature."""
+    from . import signing
+
+    _clean = signing._clean       # one line, control characters removed: the text goes to a terminal
+    if not isinstance(signer, dict) or "module" not in signer:
+        return "this statement names no signing module", ""
+    module = signer["module"]
+    form, _reason = signing.module_form(module)
+    if form is None:
+        build = module.get("build") if isinstance(module, dict) else None
+        return _clean(f"unknown: this asclepius does not accept the module that the file names (build {build})"), ""
+    head = f"{module['name']} {module['version']}, build {module['build']}"
+    text = f"{head}, certificate {module['certificate']}" if form == "release" else \
+        f"{head}: a development build of the signer, with no certificate"
+    return _clean(text), _clean(f"{module['program']} on {module['platform']}")
+
+
 class _UI:
     def __init__(self, stdscr, model: dict, subject: str, rescan: Callable[[], dict]):
         self.scr = stdscr
@@ -617,8 +636,12 @@ class _UI:
         arch = str(cov.get("archives_unexamined", "-"))
         if cov.get("archives_unexamined"):
             arch += "  (.whl/.jar/.tar NOT extracted)"
+        module_line, program_line = _module_lines(signer)
         rows = [
             ("SIGNER", f"{algo}  ·  {kid}"),
+            ("SIGNING MODULE", "as stated by the file (the signer's own statement; run asc verify to check it)"),
+            ("", module_line),
+            ("", program_line),
             ("SCANNED-TREE DIGEST", subj.get("content_digest", "-")),
             ("FILES SCANNED", f"{subj.get('files_scanned', '-')}{trunc}"),
             ("", ""),

@@ -184,3 +184,39 @@ test("an inventory from results.json shows the set-aside count beside its findin
   const text = textLines(overview.render(m, { ...DEFAULTS }, spy())).join("\n");
   assert.match(text, /0 findings in 0 primitives\. 2 more findings were set aside by a policy file/);
 });
+
+// ---- the signing module on the Evidence view, the overview and the dialog ----
+const MODULE = { name: "Go Cryptographic Module", version: "v1.26.0", build: "v1.26.0-cd900eea", certificate: "CMVP #5581",
+  fips140_enabled: true, release: true, program: "asclepius-signer 0.2.0", platform: "darwin/arm64" };
+const withModule = (module) => ({ schema_version: "3", quantum_ready: false, summary: {}, findings: [], subject: { path: "x" },
+  signer: module === undefined ? { algorithm: "ML-DSA-65" } : { algorithm: "ML-DSA-65", key_id: "sha256:ab", module } });
+
+test("the Evidence view shows each field of the module, as stated by the file", () => {
+  const text = await_evidence(normalize(result, withModule(MODULE)));
+  assert.match(text, /Signing module, as stated by the file/);
+  for (const v of ["Go Cryptographic Module", "v1.26.0-cd900eea", "CMVP #5581", "asclepius-signer 0.2.0", "darwin/arm64"]) assert.ok(text.includes(v), v);
+  assert.match(text, /the signer's own statement/);
+});
+
+test("the Evidence view: a development statement, an unknown build, and a statement with no module", () => {
+  const dev = await_evidence(normalize(result, withModule({ ...MODULE, release: false, certificate: null })));
+  assert.match(dev, /development build of the signer/);
+  assert.doesNotMatch(dev, /CMVP/);
+  assert.match(await_evidence(normalize(result, withModule({ ...MODULE, build: "v9" }))), /unknown/);
+  assert.match(await_evidence(normalize(result, withModule(undefined))), /this statement names no signing module/);
+});
+
+test("the overview names the module in its sentence on the signer", () => {
+  const text = textLines(overview.render(normalize(result, withModule(MODULE)), { ...DEFAULTS }, spy())).join("\n");
+  assert.match(text, /Go Cryptographic Module v1\.26\.0, build v1\.26\.0-cd900eea, certificate CMVP #5581/);
+  assert.match(text, /This page does not check the signature/);
+});
+
+test("the dialog names the module as stated and still does not check the signature", () => {
+  const v = { done: true, file: "hashed", hash: "a".repeat(64), cbom: { state: "absent", hash: null }, consistency: ok, cross: null };
+  const t = textLines(dialog.render({ model: { attestation: withModule(MODULE) }, verify: v }, spy())).join("\n");
+  assert.match(t, /Signing module, as stated by the file: Go Cryptographic Module v1\.26\.0, build v1\.26\.0-cd900eea, certificate CMVP #5581/);
+  assert.match(t, /It does not check the ML-DSA signature\./);
+  const none = textLines(dialog.render({ model: { attestation: withModule(undefined) }, verify: v }, spy())).join("\n");
+  assert.match(none, /this statement names no signing module/);
+});

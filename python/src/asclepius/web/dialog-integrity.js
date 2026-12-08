@@ -1,6 +1,7 @@
 // The integrity check dialog: four checks that the page can do offline, and the one it does not do.
 // It does not check the ML-DSA signature: `asc verify` does that.
 import { el } from "./dom.js";
+import { moduleStatement } from "./integrity.js";
 
 function line(tone, mark, title, detail) {
   return el("li", { class: "step" },
@@ -42,7 +43,12 @@ export function render(S, act) {
       [x.onlyInResults.length ? x.onlyInResults.length + " findings only in results.json" : null,
        x.onlyInAttestation.length ? x.onlyInAttestation.length + " only in the attestation" : null,
        x.pack === "differs" ? "different rule pack" : null].filter(Boolean).join("; ")));
-    // 5. the signature: not here
+    // 5. the signing module, as the file states it
+    const mod = moduleStatement(a);
+    list.appendChild(line({ release: "safe", development: "grover", unknown: "shor-text", none: "grover" }[mod.state],
+      mod.state === "release" ? "✓" : "!", "Signing module, as stated by the file: " + mod.summary,
+      "The signer's own statement, inside the signed bytes. Only asc verify checks the signature that covers it."));
+    // 6. the signature: not here
     list.appendChild(line("accent", "→", "ML-DSA-65 signature: not checked here",
       "Run asc verify attestation.json --key <public key>"));
   }

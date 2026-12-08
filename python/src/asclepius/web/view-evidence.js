@@ -2,6 +2,19 @@
 import { el } from "./dom.js";
 import { coverageBlockers, coverageLimits } from "./model.js";
 import { lbl, kvRow, sourceTag, plural, flatFields } from "./ui.js";
+import { moduleStatement } from "./integrity.js";
+
+// The signing module that the statement names. As the file states it: the page checks no signature.
+const MODULE_TONE = { release: "safe", development: "grover", unknown: "shor-text", none: "grover" };
+function moduleCard(a) {
+  const s = moduleStatement(a);
+  return el("section", { class: "fw", "aria-labelledby": "ev-module" },
+    el("div", { class: "fw-head" },
+      el("div", null, el("h3", { class: "fw-name", id: "ev-module" }, "Signing module, as stated by the file"),
+        el("div", { class: "m fw-sub t-" + MODULE_TONE[s.state] }, s.summary))),
+    s.fields.length ? el("div", { class: "kv-list" }, ...s.fields.map(function (f) { return kvRow(f[0], f[1]); })) : null,
+    el("p", { class: "muted note" }, "This block is the signer's own statement: the key holder wrote it, and the signature covers it. This page does not check the signature. Run asc verify to check it."));
+}
 
 export function render(m, _route, act) {
   const a = m.attestation;
@@ -53,6 +66,7 @@ export function render(m, _route, act) {
       el("button", { class: "btn btn-outline", onClick: act.exportPack }, "Export evidence"))));
 
   const right = el("div", { class: "stack" });
+  right.appendChild(moduleCard(a));
   right.appendChild(shareCard(m));
   if (a.controls_note) right.appendChild(el("p", { class: "muted note" }, String(a.controls_note)));
   (a.controls || []).forEach(function (ctl) {
