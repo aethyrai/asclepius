@@ -56,20 +56,20 @@ _RE = {
     "name": re.compile(rf"[^\s{_BAD}]{{1,128}}"),
     "token": re.compile(r"[A-Za-z0-9@._+:/=,#\- ]{0,200}"),
     "pack-id": re.compile(r"[a-z0-9][a-z0-9\-]{0,63}"),
-    "date": re.compile(r"(?:\d{4}-\d\d-\d\d)?"),
+    "date": re.compile(r"(?:[0-9]{4}-[0-9][0-9]-[0-9][0-9])?"),
     "eco": re.compile(r"[a-z0-9]{0,12}"),
-    "bom-ref": re.compile(r"(?:crypto|dep)-\d{1,6}-[a-z0-9\-]{0,160}"),
+    "bom-ref": re.compile(r"(?:crypto|dep)-[0-9]{1,6}-[a-z0-9\-]{0,160}"),
     "sha": re.compile(r"sha256:[0-9a-f]{16,64}"),
-    "cert-parser": re.compile(r"(?:not installed|cryptography \d{1,3}(?:\.\d{1,3}){0,3}[0-9A-Za-z.+\-]{0,12})"),
-    "time": re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"),
-    "version": re.compile(r"\d{1,4}\.\d{1,4}(?:\.\d{1,4})?(?:[.\-+][0-9A-Za-z.]{1,20})?"),
+    "cert-parser": re.compile(r"(?:not installed|cryptography [0-9]{1,3}(?:\.[0-9]{1,3}){0,3}[0-9A-Za-z.+\-]{0,12})"),
+    "time": re.compile(r"[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z"),
+    "version": re.compile(r"[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?(?:[.\-+][0-9A-Za-z.]{1,20})?"),
     "urn": re.compile(r"urn:uuid:[0-9a-f\-]{36}"),
     "rule-text": re.compile(r"asclepius quantum-[a-z]+ indicator"),
-    "cwe": re.compile(r"(?:CWE-\d{1,5}|external/cwe/cwe-\d{1,5}|asclepius|post-quantum)"),
+    "cwe": re.compile(r"(?:CWE-[0-9]{1,5}|external/cwe/cwe-[0-9]{1,5}|asclepius|post-quantum)"),
 }
 _SARIF_MESSAGE = re.compile(r"\[([a-z0-9\-]{1,64})\] (quantum-[a-z]+): (.*)", re.DOTALL)
-_FILE_LINE = re.compile(r"(.+):\d+\Z", re.DOTALL)
-_COUNTED = re.compile(r"(\d+): (.*)", re.DOTALL)
+_FILE_LINE = re.compile(r"(.+):[0-9]+\Z", re.DOTALL)
+_COUNTED = re.compile(r"([0-9]+): (.*)", re.DOTALL)
 
 # Finding details that no pack defines: parsed keys, certificates and settings.
 _PROSE = r"[A-Za-z0-9 ;:/,.()*\-]{1,200}"
@@ -235,7 +235,7 @@ def _property_ok(name: str, value: Any, ctx: Context) -> bool:
     if name == "asclepius:confidence":
         return value in ("high", "low", "mixed")
     if name == "asclepius:exposure_years":
-        return bool(re.fullmatch(r"-?\d{1,4}", value))
+        return bool(re.fullmatch(r"-?[0-9]{1,4}", value))
     if name == "asclepius:exposure_role":
         return value in _ROLES
     if name == "asclepius:source":
@@ -243,7 +243,7 @@ def _property_ok(name: str, value: Any, ctx: Context) -> bool:
     if name == "asclepius:detail":
         return _detail_ok(value, ctx)
     if name == "asclepius:details-omitted":      # how many details a CBOM component does not list
-        return bool(re.fullmatch(r"[1-9]\d{0,5}", value))
+        return bool(re.fullmatch(r"[1-9][0-9]{0,5}", value))
     return False
 
 

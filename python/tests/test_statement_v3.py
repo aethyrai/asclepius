@@ -402,3 +402,39 @@ def test_the_cbom_check_uses_the_verified_statement(statement, monkeypatch, caps
                         or real_read(self))
     assert cli.main(["verify", str(path), "--key", str(public), "--cbom", str(cbom)]) == 0
     assert reads == [path] and "matches the signed hash" in capsys.readouterr().out
+
+
+# --- one rule for the module block, in Python and in the page ---------------------------------------------
+CASES = json.loads((Path(__file__).parent / "fixtures" / "module-cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["case"] for c in CASES])
+def test_module_form_on_the_shared_table(case):
+    """web/integrity.js reads the same table (tests/web/integrity.test.mjs): the tool and the page judge
+    a module block the same way."""
+    form, _reason = signing.module_form(case["module"])
+    assert (form or "unknown") == case["state"]
+
+
+@pytest.mark.parametrize("program", ["asclepius-signer ٠.٢.٠", "asclepius-signer ０.２.０", "asclepius-signer 0.².0"])
+def test_a_program_text_with_other_digits_is_refused_everywhere(program, statement, capsys):
+    """Python's \\d matches each Unicode decimal digit. The real program prints 0 to 9 only."""
+    doc, path, public, secret = statement
+    changed = _case(doc, "accepted")
+    changed["signer"]["module"]["program"] = program
+    assert signing.module_form(changed["signer"]["module"])[0] is None
+    _resign(changed, path, secret)
+    capsys.readouterr()
+    assert cli.main(["verify", str(path), "--key", str(public)]) == 1
+    ctx = ownreports.context_for(packs.load_pack(packs.resolve_pack("pq-readiness")))
+    assert not ownreports._valid(changed, ownreports._ATTESTATION, ctx)
+
+
+def test_each_pattern_of_the_exact_schemas_takes_ascii_digits_only():
+    """A schema of the tool's own output accepts what the tool writes. The tool writes 0 to 9."""
+    for name, pattern in ownreports._RE.items():
+        assert "\\d" not in pattern.pattern, name
+    for pattern in (ownreports._FILE_LINE, ownreports._COUNTED, signing._PROGRAM_TEXT):
+        assert "\\d" not in pattern.pattern, pattern.pattern
+    source = (Path(ownreports.__file__)).read_text()
+    assert "\\d" not in source
