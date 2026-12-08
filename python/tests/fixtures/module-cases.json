@@ -1,0 +1,371 @@
+[
+ {
+  "case": "release",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "release"
+ },
+ {
+  "case": "development",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": null,
+   "fips140_enabled": true,
+   "release": false,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "development"
+ },
+ {
+  "case": "the module version as the build",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a development block with a certificate",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": false,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "release 1",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": 1,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "fips 1",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": 1,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a list as platform",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": [
+    "linux/amd64"
+   ]
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a list as build",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": [
+    "v1.26.0-cd900eea"
+   ],
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a lower-case certificate",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "cmvp #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a name with a trailing space",
+  "module": {
+   "name": "Go Cryptographic Module ",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "another version",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.0.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "windows",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "windows/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a release block with no certificate",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": null,
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "fips false",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": false,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "an extra key",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64",
+   "extra": 1
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a missing key",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a __proto__ key",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/amd64",
+   "__proto__": {
+    "x": 1
+   }
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a program with two numbers",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a program with a prefix",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "x asclepius-signer 0.2.0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a superscript digit",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.².0",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "Arabic-Indic digits",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer ٠.٢.٠",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "full-width digits",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer ０.２.０",
+   "platform": "linux/amd64"
+  },
+  "state": "unknown"
+ },
+ {
+  "case": "a list",
+  "module": [
+   {
+    "name": "Go Cryptographic Module",
+    "version": "v1.26.0",
+    "build": "v1.26.0-cd900eea",
+    "certificate": "CMVP #5581",
+    "fips140_enabled": true,
+    "release": true,
+    "program": "asclepius-signer 0.2.0",
+    "platform": "linux/amd64"
+   }
+  ],
+  "state": "unknown"
+ },
+ {
+  "case": "null",
+  "module": null,
+  "state": "unknown"
+ },
+ {
+  "case": "a string",
+  "module": "Go Cryptographic Module",
+  "state": "unknown"
+ },
+ {
+  "case": "darwin",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": "CMVP #5581",
+   "fips140_enabled": true,
+   "release": true,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "darwin/arm64"
+  },
+  "state": "release"
+ },
+ {
+  "case": "a development block on arm64",
+  "module": {
+   "name": "Go Cryptographic Module",
+   "version": "v1.26.0",
+   "build": "v1.26.0-cd900eea",
+   "certificate": null,
+   "fips140_enabled": true,
+   "release": false,
+   "program": "asclepius-signer 0.2.0",
+   "platform": "linux/arm64"
+  },
+  "state": "development"
+ }
+]

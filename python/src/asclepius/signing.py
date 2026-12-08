@@ -207,7 +207,7 @@ def dev_allowed() -> bool:
 
 
 _MODULE_KEYS = {"name", "version", "build", "certificate", "fips140_enabled", "release", "program", "platform"}
-_PROGRAM_TEXT = re.compile(rf"{re.escape(PROGRAM)} \d{{1,4}}\.\d{{1,4}}\.\d{{1,4}}")
+_PROGRAM_TEXT = re.compile(rf"{re.escape(PROGRAM)} [0-9]{{1,4}}\.[0-9]{{1,4}}\.[0-9]{{1,4}}")
 
 
 def module_form(module: object) -> tuple[str | None, str]:

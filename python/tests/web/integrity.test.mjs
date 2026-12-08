@@ -208,3 +208,10 @@ test("a hostile field is text, not markup, and has a bounded length", () => {
   assert.ok(program.length <= 200);
   assert.equal(r.state, "unknown");
 });
+
+test("the page judges each module block of the shared table as the tool does", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const cases = JSON.parse(await readFile(new URL("../fixtures/module-cases.json", import.meta.url), "utf8"));
+  assert.ok(cases.length >= 27);
+  for (const c of cases) assert.equal(moduleStatement(stmt(c.module)).state, c.state, c.case);
+});
