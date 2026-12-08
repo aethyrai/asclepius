@@ -1,0 +1,170 @@
+# FIPS 140-3 certificate #5581: Go Cryptographic Module v1.26.0
+
+asclepius signs and verifies with this module. This record gives the certificate, the security
+policy, and each value that the signer program (`signer/`) and its build script
+(`scripts/build-signer.sh`) take from them.
+
+## The certificate
+
+| Field | Value |
+|---|---|
+| Certificate | Cryptographic Module Validation Program (CMVP) certificate #5581 |
+| URL | https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581 |
+| Module name | Go Cryptographic Module |
+| Vendor | Geomys LLC |
+| Standard | FIPS 140-3 |
+| Status | Active |
+| Sunset date | 2031-11-12 |
+| Overall level | 1 |
+| Module type | Software |
+| Validation history | 2026-11-13 (Initial), 2026-11-20 (Update). Laboratory: Lightship Security, Inc. |
+| Read | 2026-12-08 |
+
+The caveat of the certificate:
+
+> When operated in approved mode. No assurance of minimum security of SSPs (e.g., keys, bit strings) that are externally loaded, or of SSPs established with externally loaded SSPs.
+
+Note for asclepius: "SSP" is a sensitive security parameter. `asc sign` and `asc attest` read the
+secret key from a file. That key is externally loaded. The certificate gives no assurance for the
+strength of a key that the module did not make in the same run. Make a key with `asc keygen` and
+protect the file.
+
+## The security policy
+
+| Field | Value |
+|---|---|
+| Title | Go Cryptographic Module, FIPS 140-3 Non-Proprietary Security Policy |
+| Date on the title page | Oct 29, 2026 |
+| URL | https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5581.pdf |
+| Retrieved | 2026-12-08 |
+| SHA-256 of the PDF | `7e2d99511cae84fe6ebe8acc4c2534a272c04c9fcb540caa4c8c1133c1a110ea` |
+| Length | 84 pages |
+
+## The source archive and the build check
+
+Section 11.1, "Installation, Initialization, and Startup Procedures", page 83:
+
+> The module fips.o can be obtained by building the source code in the lib/fips140/v1.26.0-cd900eea.zip archive, included in the latest Go source distribution available at https://go.dev/dl.
+
+> The archive can be verified by issuing the command
+
+> sha256sum lib/fips140/v1.26.0-cd900eea.zip
+
+> and ensuring the SHA2-256 digest matches
+
+> 9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912
+
+> The set of files in the archive verified as specified above is the complete set of source files of the validated module, and it shall be used unmodified in the build process.
+
+The policy then gives the build command, page 83:
+
+> GOFIPS140=v1.26.0 "$GOROOT/bin/go" build # or equivalent
+
+Page 84:
+
+> Once the application (at $APPBIN) is compiled, the status of the module can be verified with the following command (or equivalent).
+
+> "$GOROOT/bin/go" version -m "$APPBIN"
+
+> If the output includes a line matching the following, the module has been configured correctly and can be operated in approved mode.
+
+> build GOFIPS140=v1.26.0-cd900eea
+
+Section 5.3, "Open-Source Parameters", page 63:
+
+> The version of the Go toolchain used to build the module should be the same as the one of the Go Programming Language distribution which contains the lib/fips140/v1.26.0-cd900eea.zip file.
+
+Note for asclepius: `scripts/build-signer.sh` does these steps for a release. It compares the
+digest of the archive, builds with `GOFIPS140=v1.26.0`, and requires the line
+`build GOFIPS140=v1.26.0-cd900eea` from `go version -m`. A mismatch stops the build.
+
+The Go release that holds the archive: none on 2026-12-08. Go 1.27.4, the newest release on that
+date, holds `lib/fips140/v1.26.0.zip`. That file has another digest, and a program that is built
+from it carries the line `build GOFIPS140=v1.26.0`. The certified archive is on the Go branch
+`release-branch.go1.27`. asclepius 0.2.0 is released when a Go release holds the certified archive.
+`signer/GO_VERSION` then names that release.
+
+## The module builds and the platforms of asclepius
+
+Table 2, "Tested Module Identification", pages 9 and 10, lists a module binary `fips.o` for each of
+these builds: darwin/arm64, freebsd/amd64, linux/amd64, linux/arm, linux/arm64, linux/mips64,
+linux/ppc64le, linux/s390x, windows/amd64, windows/arm64. Each row says:
+
+> Binary file compiled from the source in the v1.26.0-cd900eea.zip file
+
+The table has no row for darwin/amd64.
+
+The signer program supports three of these builds: `linux/amd64`, `linux/arm64` and `darwin/arm64`.
+It refuses on another platform. The reasons differ:
+
+- Intel Macs (darwin/amd64): the certificate lists no module build for them.
+- Windows, FreeBSD and the other Linux architectures: the certificate lists a module build, but the
+  asclepius project does not build or test the program there.
+
+Examples of the operational environments of those three builds:
+
+| Environment | Table | Page |
+|---|---|---|
+| Ubuntu 24.04 on ESXi 9.0, Dell PowerEdge R660, Intel Xeon Silver 4410Y | Table 3, tested | 16 |
+| Alpine Linux 3.22 image on Podman 5, Intel Xeon Silver, AMD EPYC and Ampere Altra | Table 3, tested | 11 |
+| Apple macOS 15, MacBook Air (M2, 2022), Apple M2 | Table 3, tested | 14 |
+| Apple macOS 12, 13, 14, 15 and 26, Apple M series | Table 4, vendor-affirmed | 18 |
+| Ubuntu 24.04, Ubuntu 26.04, Alpine Linux v3.22 (or later), Generic ARM64 / AMD64 platform | Table 4, vendor-affirmed | 23 |
+
+Tables 3 and 4 are the complete lists. Page 24, below Table 4:
+
+> CMVP makes no statement as to the correct operation of the module or the security strengths of the generated keys when so ported if the specific operational environment is not listed on the validation certificate.
+
+Note for asclepius: a certificate holds on a tested or vendor-affirmed operational environment.
+asclepius does not examine your environment. The program checks its build and its platform. It does
+not check the operating system version or the hardware. Compare your environment with Tables 3 and
+4 of the policy.
+
+## The algorithm
+
+Table 6, "Approved Algorithms", page 29: ML-DSA KeyGen, ML-DSA SigGen and ML-DSA SigVer have the
+algorithm certificate A8028, with the parameter set ML-DSA-65 and the signature interfaces
+"external, internal". The standard is FIPS 204.
+
+The signer program uses ML-DSA-65, the external interface, hedged signing and an empty context
+string. Table 14, "Approved Services", page 60, lists "ML-DSA Hedged Sign" as an approved service.
+
+## What `fips140_enabled` means
+
+Section 2.4, "Modes of Operation", page 24. Table 5 gives the status indicator of approved mode as
+"ServiceIndicator() returns true". Then:
+
+> The module provides both approved and non-approved modes of operation. The approved mode of operation is entered automatically upon invocation of an approved service and exited automatically upon invocation of a non-approved service.
+
+So approved mode in the policy is a state of each service. The indicator `ServiceIndicator()` is
+inside the module, and a program outside the Go standard library cannot call it.
+
+The field `fips140_enabled` in the output of the signer program is the value of the Go function
+`crypto/fips140.Enabled()`. That is what the program can measure. The value is true when the
+program runs in FIPS 140-3 mode: the module does its integrity check and its self-tests, and the
+standard library refuses a non-approved algorithm. The setting `GODEBUG=fips140=off` at run time
+makes the value false. The package `crypto/mldsa` still signs in that state, so the program does
+the check itself: when the value is false, it refuses each key operation.
+
+`fips140_enabled` is not the service indicator of the policy. A true value, together with the
+build check above, says that the program is a build of the certified archive and that FIPS 140-3
+mode is on. The program uses approved services only: ML-DSA key generation, hedged signing and
+signature verification.
+
+## Values that the code takes from these documents
+
+| Value | In the code | Source |
+|---|---|---|
+| `Go Cryptographic Module`, `v1.26.0` | `signer/constants.go` | The certificate. Table 2 of the policy. |
+| `CMVP #5581` | `signer/constants.go` | The certificate |
+| `v1.26.0-cd900eea` (the accepted build setting) | `signer/constants.go` | Policy, page 84 |
+| `v1.26.0-cd900eea.zip` and its SHA-256 | `scripts/build-signer.sh` | Policy, page 83 |
+| `GOFIPS140=v1.26.0` (the build variable) | `scripts/build-signer.sh` | Policy, page 83 |
+| `linux/amd64`, `linux/arm64`, `darwin/arm64` | `signer/constants.go` | Policy, Table 2 |
+
+## The development build
+
+A build of the signer with the Go build tag `devmodule` also accepts the build setting `v1.26.0`:
+the same module version, from the archive of a Go release, which is not the certified archive. This
+record does not cover that build. Its output says `"release": false` and names no certificate, and
+`asc verify` does not accept its statements. See `signer/README.md`.

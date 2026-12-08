@@ -40,3 +40,6 @@ maintainer/
 **/maintainer/
 **/.asclepius/
 **/archive/*.sec
+
+# The signer program is built, not committed (scripts/build-signer.sh)
+python/src/asclepius/_bin/
