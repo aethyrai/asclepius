@@ -1,0 +1,7 @@
+# SHA-256 of the release form of the signer program, as scripts/build-signer.sh builds it from this
+# signer/ tree with the Go of GO_VERSION. The build is reproducible: each release build must give
+# these files, byte for byte, on its own platform. CI and the release check it.
+# After a change of signer/ or of GO_VERSION, CI prints the new value of each platform: put it here.
+d2fcde7ea66ab61d815f29c7bcf764a9a5ca7f37b1addefc36646023d2a11519  asclepius-signer-linux-amd64
+8b78137ad341f754c8a26876f8d53b0314a3b7016167b05f1d7f38dd9b21a9b2  asclepius-signer-linux-arm64
+828ae7c62b6e260d2b72a1c6928a01da77baecc7ff130a55a44cfcdaddaec355  asclepius-signer-darwin-arm64

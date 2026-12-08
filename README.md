@@ -249,8 +249,9 @@ It does not check the signature. Use `asc verify` for that.
 docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.2.0 pq-scan /scan
 ```
 
-The image has the `certs` extra. It has no build-provenance attestation. The wheel and
-the single file `asclepius.pyz` have one.
+The image is for linux/amd64. It has the `certs` extra and the signer program of that platform, so
+`asc keygen`, `asc attest` and `asc verify` work in it. It has no build-provenance attestation. The
+wheels, the single file `asclepius.pyz` and the signer programs have one.
 
 The single file `asclepius.pyz` has no certificate parser. It reports a key or a certificate without
 its type and size, and the attestation states "certificate_parser: not installed".
@@ -264,6 +265,15 @@ GitHub Actions:
   with:
     args: pq-scan . --fail-on-vulnerable
 ```
+
+At a release tag, the Action installs the wheel of the runner's platform from that release, after a
+check against its `SHA256SUMS`. That wheel holds the signer program, so the Action can sign on a
+Linux runner (x86-64 or ARM64) and on a macOS runner with Apple silicon. At a branch or a commit, or
+on another runner, the Action installs the code of that ref from source: it scans, and it does not
+sign. The log of the step says which.
+
+The pre-commit hook (`.pre-commit-hooks.yaml`) installs the tool from the source tree, so it scans
+and does not sign.
 
 To accept the findings of today and block new ones:
 

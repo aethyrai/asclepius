@@ -435,6 +435,7 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     for name in ("test_signer_exec.py", "test_signing_client.py", "test_statement_v3.py", "test_signer_cross.py"):
         assert f"tests/{name}" in with_dev["run"], name
     assert "rm -r src/asclepius/_bin" in with_dev["run"]
+    assert "signer/release-sha256.txt" in release and 'if [ "$got" != "$want" ]' in release
     wheel = steps["the platform wheel signs after a real install"]
     assert "if" not in wheel and wheel["env"] == {"ASCLEPIUS_E2E": "1"} and "tests/test_wheel.py" in wheel["run"]
     # the wheel holds the same release program that the Python jobs get
@@ -583,6 +584,24 @@ def test_the_real_release_build_names_the_certificate_and_is_reproducible(tmp_pa
     assert info["release"] is True and info["certificate"] == "CMVP #5581" and info["ready"] is True
     assert info["module_build"] == CERTIFIED_LINE and info["go_version"] == f"go{GO_VERSION}"
     assert (tmp_path / "a" / "SIGNER.sha256").read_text() == (tmp_path / "b" / "SIGNER.sha256").read_text()
+    # and it is the file of the reference list, for the platform of this machine
+    import platform as host
+
+    machine = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[host.machine().lower()]
+    name = f"asclepius-signer-{sys.platform}-{machine}"
+    references = dict(reversed(ln.split()) for ln in (ROOT / "signer" / "release-sha256.txt").read_text().splitlines()
+                      if ln.strip() and not ln.startswith("#"))
+    assert hashlib.sha256(first.read_bytes()).hexdigest() == references[name]
+
+
+def test_the_reference_digests_name_the_three_platforms():
+    lines = [ln.split() for ln in (ROOT / "signer" / "release-sha256.txt").read_text().splitlines()
+             if ln.strip() and not ln.startswith("#")]
+    assert sorted(name for _, name in lines) == sorted(f"asclepius-signer-{p}" for p in PLATFORMS.values())
+    assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest, _ in lines)
+    quality = _ci()["quality"]
+    e2e = next(s for s in quality["steps"] if s.get("name") == "the single-file binary, end to end")
+    assert e2e["env"]["ASCLEPIUS_E2E"] == "1" and "tests/test_binary.py" in e2e["run"]
 
 
 def test_the_pinned_go_is_a_release_that_holds_the_certified_archive():

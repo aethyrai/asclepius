@@ -28,10 +28,20 @@ A maintainer makes the tag `v<version>` on the default branch (`main`) and pushe
 
 The workflow `release.yml` runs on the tag:
 
-1. It builds the wheel, the source archive and the single file `asclepius.pyz`.
-2. It writes `SHA256SUMS` and a build-provenance attestation.
-3. It makes the GitHub Release.
-4. It builds the container image and pushes it. A tag without a suffix also gets the tag `latest`.
+1. On each platform of the signer program, on a runner of that platform: it builds the signer two
+   times and requires the same file, the file of `signer/release-sha256.txt`, the build line of the
+   certified module and the program's own `info` (release form, ready, certificate). Then it builds
+   the wheel of that platform and installs it with pip and with uv, and it signs.
+2. It runs the test suite with the release program, builds the source archive and the single file
+   `asclepius.pyz` with the digests of the three programs, and runs the single file with its signer.
+3. The release gate (`scripts/release-gate.py`) checks each file: one wheel for each platform with
+   its own program, no wheel for any platform, a source archive with no program, the single file
+   with no program inside, and a sample statement of the release form.
+4. It writes `SHA256SUMS` and a build-provenance attestation.
+5. It makes the GitHub Release: three wheels, the source archive, `asclepius.pyz`, the three signer
+   programs (`asclepius-signer-linux-amd64`, `-linux-arm64`, `-darwin-arm64`) and `SHA256SUMS`.
+6. It builds the container image for linux/amd64 with the signer program, signs in it, and then
+   pushes it. A tag without a suffix also gets the tag `latest`.
 
 ## PyPI
 
@@ -42,9 +52,11 @@ Publication to PyPI is a separate, manual step.
 3. A reviewer of the `pypi` environment approves the run.
 
 The job stops if the ref is not a version tag, or if the tag is not the version of the package. A
-version on PyPI cannot be replaced.
+version on PyPI cannot be replaced. PyPI gets the three wheels and the source archive.
 
 ## After a release
 
 1. Check a download: `sha256sum -c SHA256SUMS` and `gh attestation verify asclepius.pyz --repo aethyrai/asclepius`.
 2. Run `asc --version` from the wheel and from the single file.
+3. Run `asc keygen`, `asc attest` and `asc verify` from the wheel. The output names the
+   certificate.

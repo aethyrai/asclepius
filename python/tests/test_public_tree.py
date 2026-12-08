@@ -156,6 +156,16 @@ def test_the_documents_state_the_claim_and_its_limit():
     contributing = _flat("CONTRIBUTING.md")
     assert MERGE_RULE in contributing and MERGE_RULE in _flat("GOVERNANCE.md")
     assert "The coverage gate needs the signer program" in contributing
+    # the release of each platform: each sentence has its behaviour test in test_release_workflow.py,
+    # test_wheel.py and test_binary.py
+    assert "At a release tag, the Action installs the wheel of the runner's platform" in readme
+    assert "The pre-commit hook (`.pre-commit-hooks.yaml`) installs the tool from the source tree, so it scans" \
+        in readme
+    assert "The image is for linux/amd64" in readme and "signer program of that platform" in readme
+    releasing = _flat("RELEASING.md")
+    for text in ("signer/release-sha256.txt", "scripts/release-gate.py", "installs it with pip and with uv",
+                 "signs in it, and then pushes it", "PyPI gets the three wheels and the source archive"):
+        assert text in releasing, text
 
 
 def test_rust_advice_uses_public_crates():

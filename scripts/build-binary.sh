@@ -7,6 +7,7 @@
 # Usage:
 #   scripts/build-binary.sh                 # build dist/asclepius.pyz
 #   ASC_FIND_LINKS=/path/to/wheels scripts/build-binary.sh   # offline build (no PyPI)
+#   ASC_SIGNERS=dist scripts/build-binary.sh   # name the signer programs of a release (see below)
 #
 # Note: the BUILD needs PyYAML available (from PyPI, or a local wheel dir via
 # ASC_FIND_LINKS). The resulting binary itself needs neither network nor pip.
@@ -41,6 +42,25 @@ fi
 # The archive holds no ML-DSA code: the commands that sign and verify call the signer program
 # (asclepius-signer), which is a file beside the binary.
 "$PY" -m pip install "$@" -c "$ROOT/scripts/binary-constraints.txt" "$ROOT/python"
+
+# The archive holds no signer program: the program runs from a file beside asclepius.pyz, which the
+# tool checks against a digest INSIDE the archive. ASC_SIGNERS names a directory with the programs of
+# the release (asclepius-signer-linux-amd64, -linux-arm64, -darwin-arm64): their digests go into
+# asclepius/_bin/SIGNER.sha256. Without it the binary scans, and its signing commands refuse.
+rm -rf "${STAGE:?}/asclepius/_bin"
+if [ -n "${ASC_SIGNERS:-}" ]; then
+  [ -d "$ASC_SIGNERS" ] || { echo "error: ASC_SIGNERS is not a directory: $ASC_SIGNERS" >&2; exit 2; }
+  mkdir "$STAGE/asclepius/_bin"
+  for platform in darwin-arm64 linux-amd64 linux-arm64; do
+    program="$ASC_SIGNERS/asclepius-signer-$platform"
+    [ -f "$program" ] || continue
+    digest=$("$PY" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$program")
+    printf '%s  asclepius-signer-%s\n' "$digest" "$platform" >> "$STAGE/asclepius/_bin/SIGNER.sha256"
+  done
+  [ -s "$STAGE/asclepius/_bin/SIGNER.sha256" ] || {
+    echo "error: ASC_SIGNERS has no asclepius-signer-<os>-<arch> file: $ASC_SIGNERS" >&2; exit 2; }
+  echo "  signers: $(wc -l < "$STAGE/asclepius/_bin/SIGNER.sha256" | tr -d ' ') digest(s) from $ASC_SIGNERS"
+fi
 
 # Keep third-party license notices before the dist-info metadata is dropped below
 # (PyYAML is MIT, which requires shipping its notice), plus our own.
