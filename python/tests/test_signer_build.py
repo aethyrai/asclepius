@@ -425,6 +425,15 @@ def test_a_push_to_a_pull_request_branch_runs_the_workflow_one_time():
     assert triggers == {"push": {"branches": ["main"]}, "pull_request": None, "workflow_dispatch": None}
 
 
+def test_a_new_push_to_a_pull_request_cancels_the_run_before_it():
+    """Each push to a pull request starts a run. Without this group the run of the head before it goes
+    on, and its macOS jobs are paid for. A run on main is never cancelled."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    assert workflow["concurrency"] == {
+        "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
+
+
 def test_each_action_is_pinned_to_a_commit():
     for job in _ci().values():
         for step in job["steps"]:

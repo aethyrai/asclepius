@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read   # least privilege
 
+# A new push to a pull request cancels the run of the head before it. A run on main is not cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Actions are pinned to full commit SHAs (a security tool should not consume floating
 # tags), and Python dependencies come from the committed uv.lock — `--locked` fails the job if
 # the lock and pyproject disagree. Bump a pin by editing the SHA and its version comment.
