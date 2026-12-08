@@ -266,11 +266,16 @@ GitHub Actions:
     args: pq-scan . --fail-on-vulnerable
 ```
 
-At a release tag, the Action installs the wheel of the runner's platform from that release, after a
-check against its `SHA256SUMS`. That wheel holds the signer program, so the Action can sign on a
-Linux runner (x86-64 or ARM64) and on a macOS runner with Apple silicon. At a branch or a commit, or
-on another runner, the Action installs the code of that ref from source: it scans, and it does not
-sign. The log of the step says which.
+Pin the Action to a release tag, or to the full commit SHA of a release tag. The Action then installs
+the wheel of the runner's platform from that release. It checks the wheel against the `SHA256SUMS`
+of the release and against the code that you pinned: each Python file must be the file of the
+pinned code, and the signer program must have the digest that the pinned code records in
+`signer/release-sha256.txt`. So a person who can replace a file of the release cannot give you
+another program. That wheel holds the signer program, so the Action can sign on a Linux runner
+(x86-64 or ARM64) and on a macOS runner with Apple silicon.
+
+At a branch or a commit that is not a release, or on another runner, the Action installs the code
+of that ref from source: it scans, and it does not sign. The log of the step says which.
 
 The pre-commit hook (`.pre-commit-hooks.yaml`) installs the tool from the source tree, so it scans
 and does not sign.

@@ -31,14 +31,14 @@ runs:
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: ${{ inputs.python-version }}
-    # At a release tag: the wheel of the runner's platform from that release, checked against its
-    # SHA256SUMS. It holds the signer program. Else the code of the ref from source: it scans, and
-    # it does not sign. scripts/action-install.sh says which, in the log.
+    # The wheel of the runner's platform from the release of this tree's version, checked against its
+    # SHA256SUMS and against this pinned tree (each Python file, and the digest of the signer program in
+    # signer/release-sha256.txt). It holds the signer program. Else the code of the ref from source:
+    # it scans, and it does not sign. scripts/action-install.sh says which, in the log.
     - name: Install asclepius
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-        ACTION_REF: ${{ github.action_ref }}
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
       run: sh "$ACTION_PATH/scripts/action-install.sh"

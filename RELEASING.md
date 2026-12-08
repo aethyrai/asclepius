@@ -51,7 +51,10 @@ Publication to PyPI is a separate, manual step.
 2. Run it from the version tag.
 3. A reviewer of the `pypi` environment approves the run.
 
-The job stops if the ref is not a version tag, or if the tag is not the version of the package. A
+The job does not build the files again. It downloads the files of the GitHub Release of the tag,
+checks them against `SHA256SUMS` and with the release gate, and publishes the wheels and the source
+archive. So PyPI has the files that the checksums and the provenance of the tag run cover. The job
+stops if the ref is not a version tag, or if the tag is not the version of the package. A
 version on PyPI cannot be replaced. PyPI gets the three wheels and the source archive.
 
 ## After a release

@@ -158,13 +158,15 @@ def test_the_documents_state_the_claim_and_its_limit():
     assert "The coverage gate needs the signer program" in contributing
     # the release of each platform: each sentence has its behaviour test in test_release_workflow.py,
     # test_wheel.py and test_binary.py
-    assert "At a release tag, the Action installs the wheel of the runner's platform" in readme
+    assert "Pin the Action to a release tag, or to the full commit SHA of a release tag" in readme
+    assert "a person who can replace a file of the release cannot give you another program" in readme
     assert "The pre-commit hook (`.pre-commit-hooks.yaml`) installs the tool from the source tree, so it scans" \
         in readme
     assert "The image is for linux/amd64" in readme and "signer program of that platform" in readme
     releasing = _flat("RELEASING.md")
     for text in ("signer/release-sha256.txt", "scripts/release-gate.py", "installs it with pip and with uv",
-                 "signs in it, and then pushes it", "PyPI gets the three wheels and the source archive"):
+                 "signs in it, and then pushes it", "PyPI gets the three wheels and the source archive",
+                 "The job does not build the files again"):
         assert text in releasing, text
 
 

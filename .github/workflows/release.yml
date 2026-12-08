@@ -1,6 +1,7 @@
 # Release: build each file on a version tag, check each file with the release gate, attach them to a
 # GitHub Release, and push the container image. Publishing to PyPI needs a person: the `pypi` job
-# runs only on a manual trigger, behind the protected `pypi` environment.
+# runs only on a manual trigger, behind the protected `pypi` environment, and it publishes the files
+# of the GitHub Release of the tag. It does not build them again.
 #
 # The signer program is built and RUN on its own platform (no cross build): linux/amd64 and
 # linux/arm64 on native Linux runners, darwin/arm64 on a Mac. docs/standards/cmvp-5581-go-cryptographic-module.md
@@ -244,26 +245,33 @@ jobs:
   # publishing (OIDC) set up for the project name `asclepius-scan`. Without that
   # environment the job waits or fails; it cannot publish by accident.
   pypi:
-    needs: build
+    # It does not build again: it publishes the files of the GitHub Release of the tag, after their
+    # SHA256SUMS and the release gate. So PyPI has the files that the checksums and the provenance of
+    # the tag run cover.
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
     environment: pypi
     permissions:
+      contents: read    # read the GitHub Release
       id-token: write   # trusted publishing (no API token stored)
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
-      - name: Publish only a version tag that equals the package version
+      - name: Publish only from a version tag
         run: |
           case "$GITHUB_REF" in
             refs/tags/v*) ;;
             *) echo "::error::run this workflow from a version tag (v<version>), not from $GITHUB_REF"; exit 1 ;;
           esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The files of the GitHub Release of this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir dist
+          (cd dist && sha256sum -c SHA256SUMS)
+          python3 scripts/release-gate.py dist
           want="${GITHUB_REF_NAME#v}"
           ls dist/asclepius_scan-"$want"-*.whl >/dev/null 2>&1 || {
-            echo "::error::the tag $GITHUB_REF_NAME does not match the built package version"; exit 1; }
+            echo "::error::the tag $GITHUB_REF_NAME does not match the released package version"; exit 1; }
       - name: PyPI gets the wheels and the source archive only
         run: cd dist && rm -f asclepius.pyz asclepius-signer-* SHA256SUMS
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
