@@ -197,25 +197,37 @@ def test_a_failed_build_keeps_the_files_of_an_earlier_build(tmp_path):
 
 
 # --- development mode ------------------------------------------------------------------------------
-def test_dev_mode_builds_with_the_tag_and_needs_no_certified_archive(tmp_path):
-    tree = Tree(tmp_path, archive=None)
-    result = tree.build("--dev", info=_info(release=False, certificate=None, module_build="v1.26.0"), line="v1.26.0")
+def test_dev_mode_builds_with_the_tag_from_the_certified_archive(tmp_path):
+    tree = Tree(tmp_path, accept_stand_in=True)
+    result = tree.build("--dev", info=_info(release=False, certificate=None))
     assert result.returncode == 0, result.stderr
     assert tree.outputs() == ["SIGNER.sha256", "asclepius-signer"]
     args = tree.builds()[0].split("|")[0].split()
     assert args[args.index("-tags") + 1] == "devmodule"
 
 
+def test_dev_mode_does_the_same_checks_of_the_archive_and_the_build_line(tmp_path):
+    """A development build is the same source and the same archive. It differs by its tag only."""
+    tree = Tree(tmp_path / "no-archive", archive=None)
+    _refused(tree.build("--dev", info=_info(release=False, certificate=None)), CERTIFIED_ARCHIVE)
+    assert tree.builds() == []
+    tree = Tree(tmp_path / "other-bytes", archive=b"not the certified bytes")
+    _refused(tree.build("--dev", info=_info(release=False, certificate=None)), "digest")
+    for line in ("v1.26.0", "v1.0.0-c2097c7c", "latest"):
+        tree = Tree(tmp_path / line, accept_stand_in=True)
+        _refused(tree.build("--dev", info=_info(release=False, certificate=None), line=line),
+                 "GOFIPS140=" + CERTIFIED_LINE)
+        assert tree.outputs() == []
+
+
 def test_dev_mode_never_gives_a_release_program(tmp_path):
-    tree = Tree(tmp_path / "release-true", archive=None)
-    _refused(tree.build("--dev", info=_info(), line="v1.26.0"), "info")
+    tree = Tree(tmp_path / "release-true", accept_stand_in=True)
+    _refused(tree.build("--dev", info=_info()), "info")
     assert tree.outputs() == []
-    tree = Tree(tmp_path / "names-certificate", archive=None)
-    _refused(tree.build("--dev", info=_info(release=False), line="v1.26.0"), "info")
-    tree = Tree(tmp_path / "not-ready", archive=None)
-    _refused(tree.build("--dev", info=_info(release=False, certificate=None, ready=False), line="v1.26.0"), "info")
-    tree = Tree(tmp_path / "another-module", archive=None)
-    _refused(tree.build("--dev", info=_info(release=False, certificate=None), line="v1.0.0-c2097c7c"), "GOFIPS140")
+    tree = Tree(tmp_path / "names-certificate", accept_stand_in=True)
+    _refused(tree.build("--dev", info=_info(release=False)), "info")
+    tree = Tree(tmp_path / "not-ready", accept_stand_in=True)
+    _refused(tree.build("--dev", info=_info(release=False, certificate=None, ready=False)), "info")
 
 
 def test_usage_errors_are_exit_2(tmp_path):

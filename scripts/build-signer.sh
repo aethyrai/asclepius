@@ -86,12 +86,11 @@ esac
 
 GOROOT_DIR=$("$GO" env GOROOT) || fail "\`$GO env GOROOT\` failed"
 
-if [ "$DEV" -eq 0 ]; then
-  archive="$GOROOT_DIR/lib/fips140/$ARCHIVE"
-  [ -f "$archive" ] || fail "this Go has no lib/fips140/$ARCHIVE: it does not hold the certified source archive"
-  got=$(sha256_of "$archive")
-  [ "$got" = "$ARCHIVE_SHA256" ] || fail "the digest of lib/fips140/$ARCHIVE is $got: it is not the certified source archive"
-fi
+# Both forms are built from the certified source archive. A development build differs by its tag.
+archive="$GOROOT_DIR/lib/fips140/$ARCHIVE"
+[ -f "$archive" ] || fail "this Go has no lib/fips140/$ARCHIVE: it does not hold the certified source archive"
+got=$(sha256_of "$archive")
+[ "$got" = "$ARCHIVE_SHA256" ] || fail "the digest of lib/fips140/$ARCHIVE is $got: it is not the certified source archive"
 
 if [ "$DEV" -eq 1 ]; then
   (cd "$ROOT/signer" && "$GO" build -trimpath -buildvcs=false -tags devmodule -o "$program" .) || fail "the build failed"
@@ -102,14 +101,7 @@ fi
 
 # The check of the security policy: the build setting that the program carries.
 setting=$("$GO" version -m "$program" | sed -n 's/^[[:space:]]*build[[:space:]]\{1,\}GOFIPS140=//p')
-if [ "$DEV" -eq 1 ]; then
-  case "$setting" in
-    "$CERTIFIED"|"$MODULE") ;;
-    *) fail "the program has the line \"build GOFIPS140=$setting\": a development build needs GOFIPS140=$MODULE or GOFIPS140=$CERTIFIED" ;;
-  esac
-else
-  [ "$setting" = "$CERTIFIED" ] || fail "the program has the line \"build GOFIPS140=$setting\": a release needs the line \"build GOFIPS140=$CERTIFIED\""
-fi
+[ "$setting" = "$CERTIFIED" ] || fail "the program has the line \"build GOFIPS140=$setting\": the build needs the line \"build GOFIPS140=$CERTIFIED\""
 
 # The program's own word. The output of `info` is one JSON object on one line, with no space.
 info=$("$program" info) || fail "\`asclepius-signer info\` failed"

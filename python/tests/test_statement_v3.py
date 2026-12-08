@@ -15,7 +15,7 @@ from asclepius import cli, ownreports, packs, signing
 RELEASE_MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0-cd900eea",
                   "certificate": "CMVP #5581", "fips140_enabled": True, "release": True,
                   "program": "asclepius-signer 0.2.0", "platform": "linux/amd64"}
-DEV_MODULE = {**RELEASE_MODULE, "build": "v1.26.0", "certificate": None, "release": False}
+DEV_MODULE = {**RELEASE_MODULE, "certificate": None, "release": False}
 
 
 def _tree(tmp_path) -> Path:
@@ -108,8 +108,10 @@ def _case(doc: dict, case: str) -> dict:
         module.update(DEV_MODULE)
     elif case == "release-false-claims-certificate":
         module.update(DEV_MODULE, certificate="CMVP #5581")
-    elif case == "release-true-with-the-development-build":
+    elif case == "the-module-version-as-the-build":
         module.update(build="v1.26.0")
+    elif case == "development-with-the-module-version-as-the-build":
+        module.update(DEV_MODULE, build="v1.26.0")
     elif case == "release-true-with-no-certificate":
         module.update(certificate=None)
     elif case == "certificate-of-another-build":
@@ -133,7 +135,8 @@ def _case(doc: dict, case: str) -> dict:
 
 REJECTED = ["schema-2", "no-signer", "no-module", "module-not-an-object", "extra-key-in-module",
             "missing-key-in-module", "unknown-build", "development", "release-false-claims-certificate",
-            "release-true-with-the-development-build", "release-true-with-no-certificate",
+            "the-module-version-as-the-build", "development-with-the-module-version-as-the-build",
+            "release-true-with-no-certificate",
             "certificate-of-another-build", "fips140-enabled-false", "another-algorithm",
             "platform-outside-the-three", "another-module-name", "another-module-version", "another-program",
             "release-is-not-a-boolean"]

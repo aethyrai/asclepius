@@ -32,7 +32,8 @@ func notReady() []refusalCase {
 		e.ModuleVersion = version
 		cases = append(cases, refusalCase{"module version " + version, e, []string{`"` + version + `"`, ModuleVersion}})
 	}
-	for _, setting := range []string{"latest", "", "v1.0.0-c2097c7c", "v1.26.0-00000000", "off"} {
+	for _, setting := range []string{"latest", "", "v1.0.0-c2097c7c", "v1.26.0-00000000", "off",
+		"v1.26.0"} {
 		e := certified("linux/amd64")
 		e.BuildSetting = setting
 		cases = append(cases, refusalCase{"setting " + setting, e, []string{`"` + setting + `"`, CertifiedBuild}})

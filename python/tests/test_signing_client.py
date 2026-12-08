@@ -211,7 +211,8 @@ def test_sign_names_the_build_that_it_expects(tmp_path, monkeypatch):
 
 
 BAD_ANSWERS = {
-    "another build in the answer": _answer(module_build="v1.26.0", certificate=None, release=False),
+    "another build in the answer": _answer(module_build="v1.26.0"),
+    "a development answer to a release program": _answer(certificate=None, release=False),
     "another platform in the answer": _answer(platform="plan9/386"),      # never the platform of the host
     "no signature": json.dumps(fake_signer.INFO),
     "a short signature": _answer(signature=base64.b64encode(bytes(3308)).decode()),
@@ -289,7 +290,7 @@ def test_module_block_is_what_the_program_said():
                      "certificate": "CMVP #5581", "fips140_enabled": True, "release": True,
                      "program": "asclepius-signer 0.2.0", "platform": signing.host_platform()}
     dev = signing.module_block({**fake_signer.INFO, **fake_signer.DEV})
-    assert dev["certificate"] is None and dev["release"] is False and dev["build"] == "v1.26.0"
+    assert dev["certificate"] is None and dev["release"] is False and dev["build"] == "v1.26.0-cd900eea"
 
 
 def test_sign_of_a_file_that_is_absent_is_exit_2(tmp_path, capsys):

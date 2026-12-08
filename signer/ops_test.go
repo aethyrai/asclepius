@@ -267,7 +267,7 @@ func TestSignCarriesItsOwnInfo(t *testing.T) {
 
 func TestSignRefusesAnotherExpectedBuild(t *testing.T) {
 	secret, _ := newKey(t)
-	for _, expect := range []string{DevBuild, "", "latest", CertifiedBuild + " "} {
+	for _, expect := range []string{"v1.26.0", "", "latest", CertifiedBuild + " "} {
 		code, stdout, stderr := runIn(ready, strings.NewReader("m"), "sign", "--secret", secret, "--expect-build", expect)
 		refused(t, "expect "+expect, code, stdout, stderr)
 		if !strings.Contains(stderr, CertifiedBuild) {

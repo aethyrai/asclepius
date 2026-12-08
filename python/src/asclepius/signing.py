@@ -145,7 +145,6 @@ def _check_info(info: object) -> dict:
                              f"{_clean(str(info['platform']))}")
     build = info["module_build"]
     certificates = {entry["build"]: entry["certificate"] for entry in known["accepted"]}
-    development = [entry["build"] for entry in known["development"]]
     if info["release"] is True:
         if build not in certificates:
             raise SignatureError(f"the signer program is a build of {_clean(str(build))}: this version accepts "
@@ -154,7 +153,7 @@ def _check_info(info: object) -> dict:
             raise SignatureError(f"the signer program does not name the certificate of its build "
                                  f"({certificates[build]})")
         return info
-    if info["release"] is not False or build not in [*certificates, *development]:
+    if info["release"] is not False or build not in certificates:
         raise SignatureError(f"the signer program is a build of {_clean(str(build))}: this version accepts "
                              f"{', '.join(certificates)}")
     if info["certificate"] is not None:
@@ -217,7 +216,8 @@ def module_form(module: object) -> tuple[str | None, str]:
 
     ONE rule for `asc verify` and for the exact schema of the tool's own output (ownreports.py).
     A release block names an accepted build and the certificate of that build. A development block
-    names an accepted or a development build, no certificate, and `"release": false`.
+    names an accepted build too, with no certificate and `"release": false`: a development build of
+    the signer is the same source and the same module, marked for the tests.
     """
     known = _builds()
     if not isinstance(module, dict) or set(module) != _MODULE_KEYS:
@@ -231,13 +231,12 @@ def module_form(module: object) -> tuple[str | None, str]:
     if not isinstance(module["program"], str) or not _PROGRAM_TEXT.fullmatch(module["program"]):
         return None, "this statement names another signer program"
     certificates = {entry["build"]: entry["certificate"] for entry in known["accepted"]}
-    development = [entry["build"] for entry in known["development"]]
     build, release, certificate = module["build"], module["release"], module["certificate"]
     if release is True and isinstance(build, str) and build in certificates:
         if certificate == certificates[build]:
             return "release", ""
         return None, "this statement does not name the certificate of its module build"
-    if release is False and isinstance(build, str) and build in [*certificates, *development]:
+    if release is False and isinstance(build, str) and build in certificates:
         if certificate is None:
             return "development", ""
         return None, "this statement is from a development build and yet names a certificate"

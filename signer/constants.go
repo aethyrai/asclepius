@@ -18,13 +18,13 @@ const (
 	// Certificate is the FIPS 140-3 certificate of CertifiedBuild.
 	Certificate = "CMVP #5581"
 
-	// DevBuild is the same module version from an archive that is not the certified one.
-	// Only a development build of this program accepts it (accept_dev.go).
-	DevBuild = "v1.26.0"
-
 	// MaxMessage is the largest message that the program signs or verifies, in bytes.
 	MaxMessage = 64 << 20
 )
+
+// acceptedBuilds are the values of the build setting GOFIPS140 that this program works with: the
+// certified archive and nothing else, in the release form and in the development form.
+var acceptedBuilds = []string{CertifiedBuild}
 
 // Platforms are the builds of the module that this project builds, tests and ships. The
 // certificate lists more builds (Windows, FreeBSD and other Linux architectures): the project does

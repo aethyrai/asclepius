@@ -21,10 +21,10 @@ INFO = {"program": "asclepius-signer", "program_version": "0.2.0", "algorithm": 
 _ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 # the platform of THIS machine: the tool refuses a program that names another one
 INFO["platform"] = f"{sys.platform}/{_ARCH.get(platform.machine().lower(), platform.machine().lower())}"
-DEV = {"module_build": "v1.26.0", "certificate": None, "release": False}
+DEV = {"certificate": None, "release": False}       # a development build: the same module, marked for the tests
 # The module block of a statement (development form), for a test that builds a statement with no
 # signer program: `cli._attestation_dict(..., module=fake_signer.MODULE)`.
-MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0", "certificate": None,
+MODULE = {"name": "Go Cryptographic Module", "version": "v1.26.0", "build": "v1.26.0-cd900eea", "certificate": None,
           "fips140_enabled": True, "release": False, "program": "asclepius-signer 0.2.0", "platform": "linux/amd64"}
 
 
