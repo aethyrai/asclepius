@@ -318,9 +318,7 @@ def _verify_statement(path: Path, doc: dict, *, dev_allowed: bool, cbom: str | N
     module is the signer's own statement."""
     reason = _statement_refusal(doc, dev_allowed=dev_allowed)
     if reason:
-        print("signature: valid")       # a reader learns what failed: the statement, not the signature
-        print(f"FAIL: {path} — {reason}", file=sys.stderr)
-        return 1
+        return _not_accepted(path, reason, "statement")
     print(f"OK: {path} — valid {signing.ALGORITHM} signature"
           + (f"; CBOM {cbom} matches the signed hash" if cbom else ""))
     print("signature: valid")
@@ -331,8 +329,31 @@ def _verify_statement(path: Path, doc: dict, *, dev_allowed: bool, cbom: str | N
     return 0
 
 
+def _not_accepted(path: Path, reason: str, what: str) -> int:
+    """Exit 1 for a file whose signature holds and whose content is not accepted. Standard output
+    says both things in one line, so a reader of that stream does not read "valid" and stop."""
+    print(f"signature: valid, {what}: NOT ACCEPTED")
+    print(f"FAIL: {path} — {reason}", file=sys.stderr)
+    return 1
+
+
+def _is_rule_pack(path: Path) -> bool:
+    """True when the file is a rule pack that a scan can use: it loads, it has rules, and it has no
+    top-level key that a pack does not have. The last check does not depend on the optional schema
+    library: a statement with the keys of a pack added to it is not a pack."""
+    try:
+        pack = packs.load_pack(path)
+        raw = packs.safe_load_yaml(path.read_text(encoding="utf-8"))
+        schema = packs.find_schema_path()
+        allowed = set(json.loads(schema.read_text(encoding="utf-8"))["properties"]) if schema else set()
+    except (packs.PackError, OSError, ValueError):
+        return False
+    return (isinstance(raw, dict) and bool(allowed) and set(raw) <= allowed
+            and bool(pack.crypto_rules or pack.crypto_dependencies or pack.config_algorithms))
+
+
 def _statement_of(path: Path) -> dict | None:
-    """The file as a signed statement of this tool, or None for each other file (a rule pack)."""
+    """The file as a signed statement of this tool, or None for each other file."""
     try:
         doc = json.loads(path.read_bytes())
     except (OSError, ValueError, RecursionError):
@@ -370,9 +391,15 @@ def cmd_verify(args: argparse.Namespace) -> int:
         code = _check_cbom(pack_path, Path(args.cbom))
         if code:
             return code
+    # The signature holds. Now the CONTENT decides what the file is, and the file does not choose its
+    # own rule: a statement that this version accepts, or a rule pack. Each other file is not
+    # accepted, so a statement with a changed `type` field cannot pass as "some signed file".
     statement = _statement_of(pack_path)
     if statement is not None:
         return _verify_statement(pack_path, statement, dev_allowed=_dev_allowed(), cbom=args.cbom)
+    if not _is_rule_pack(pack_path):
+        return _not_accepted(pack_path, "this file is not a rule pack and not a statement that this version "
+                                        "accepts", "file")
     print(f"OK: {pack_path} — valid {signing.ALGORITHM} signature"
           + (f"; CBOM {args.cbom} matches the signed hash" if args.cbom else ""))
     return 0

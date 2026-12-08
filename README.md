@@ -157,7 +157,7 @@ and TLS settings, and declared dependencies. It states:
 control row is evidence. It is not an assessment of the control. See
 [docs/standards](docs/standards/README.md).
 
-`asc verify` prints three things, each on its own: that the signature is valid, what the statement
+For a statement, `asc verify` prints three things, each on its own: that the signature is valid, what the statement
 says about its signer, and that the second is the signer's own statement. Exit 0: accepted. Exit 1:
 not accepted. Exit 2: the tool cannot check.
 
@@ -183,6 +183,9 @@ your environment.
 - **A statement of an earlier format.** A statement of format "2" names no module. `asc verify`
   checks its signature, says that the signature is valid, and gives exit 1: the statement is not
   accepted.
+- **Each other signed file.** `asc verify` accepts two kinds of file: a statement of this version,
+  and a rule pack. A signed file that is neither gives exit 1, also when its signature is valid. So
+  a statement with a changed field cannot pass as "some signed file".
 - **A key of an earlier version.** A secret key file of an earlier version has 4,032 bytes. The tool
   refuses it: run `asc keygen` again. A public key and a signature keep their form, so an old public
   key still verifies an old signature of a rule pack.

@@ -129,6 +129,14 @@ def test_the_documents_state_the_claim_and_its_limit():
     # a statement of an earlier format, and a signature of a rule pack
     assert 'A statement of format "2"' in readme and "is not accepted" in readme
     assert "says nothing about the module that made it" in readme
+    # the sentence on format "2" is true for a statement with a changed `type` field too: the table
+    # NOT_A_KIND in test_statement_v3.py runs `asc verify` on each such file and requires exit 1
+    assert "A signed file that is neither gives exit 1, also when its signature is valid" in readme
+    assert "For a statement, `asc verify` prints three things" in readme
+    review = _flat("CONTRIBUTING.md").split("## Review and merge")[1].split("## ")[0]
+    assert "A maintainer reviews each pull request of a contributor." in review
+    assert "A maintainer reviews each pull request." not in review       # it would contradict the merge rule
+    assert "Each change needs a review" not in (ROOT / ".github" / "CODEOWNERS").read_text()
     assert "TMPDIR" in readme and "noexec" in readme
     log = _flat("CHANGELOG.md")
     for text in ("asclepius-signer", "CMVP #5581", '`schema_version` "3"', "The extra `verify` is removed",
