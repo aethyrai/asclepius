@@ -41,6 +41,12 @@ The first public release. asclepius has one job: post-quantum readiness.
   `docs/standards/cmvp-5581-go-cryptographic-module.md`. Platforms: linux/amd64, linux/arm64,
   darwin/arm64. The tool finds the program in two fixed places, compares its SHA-256 with a digest
   inside the package, and runs the bytes that it hashed.
+- **A release for each platform.** A wheel for each platform holds the signer program of that
+  platform. The single file `asclepius.pyz` finds the program of its platform beside it and checks it
+  against a digest inside the archive. The container image holds the program and signs.
+  Technical: `scripts/build-wheel.sh`, `scripts/retag-wheel.py`, `scripts/release-gate.py`,
+  `scripts/action-install.sh`, `signer/release-sha256.txt`. Tags `manylinux2014` and `musllinux_1_1`
+  for Linux on x86-64 and ARM64, `macosx_13_0_arm64` for macOS. No wheel has the tag `py3-none-any`.
 - **Changes for a user of an earlier build.** A secret key file of an earlier build has 4,032 bytes:
   the tool refuses it, and you run `asc keygen` again. A public key and a signature keep their form.
   A statement of format "1" or "2" is not accepted by `asc verify`, and a signed file that is not a
