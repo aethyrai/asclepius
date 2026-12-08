@@ -48,7 +48,7 @@ def no_policy(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 def test_signature_status_without_trust_key(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_resolve_trust_key", lambda _k: None)
-    ok, why = cli._signature_status(tmp_path / "p.yaml", None, ())
+    ok, why = cli._signature_status(tmp_path / "p.yaml", None)
     assert ok is False and "no trust key" in why
 
 
@@ -57,7 +57,7 @@ def test_signature_status_without_signature_file(tmp_path):
     pack.write_bytes(PACK_YAML)
     key = tmp_path / "k.pub"
     key.write_bytes(b"PUB")
-    assert cli._signature_status(pack, str(key), ()) == (False, "no signature (p.yaml.sig)")
+    assert cli._signature_status(pack, str(key)) == (False, "no signature (p.yaml.sig)")
 
 
 @pytest.mark.parametrize(("verdict", "expected"), [(True, (True, "valid")), (False, (False, "signature INVALID"))])
@@ -67,8 +67,8 @@ def test_signature_status_reports_the_verdict(tmp_path, monkeypatch, verdict, ex
     (tmp_path / "p.yaml.sig").write_bytes(b"SIG")
     key = tmp_path / "k.pub"
     key.write_bytes(b"PUB")
-    monkeypatch.setattr(signing, "verify", lambda pub, data, sig, roots: verdict)
-    assert cli._signature_status(pack, str(key), ()) == expected
+    monkeypatch.setattr(signing, "verify", lambda pub, data, sig: verdict)
+    assert cli._signature_status(pack, str(key)) == expected
 
 
 def test_signature_status_backend_error_fails_closed(tmp_path, monkeypatch):
@@ -82,7 +82,7 @@ def test_signature_status_backend_error_fails_closed(tmp_path, monkeypatch):
         raise signing.SignatureError("no ML-DSA backend")
 
     monkeypatch.setattr(signing, "verify", boom)
-    assert cli._signature_status(pack, str(key), ()) == (False, "no ML-DSA backend")
+    assert cli._signature_status(pack, str(key)) == (False, "no ML-DSA backend")
 
 
 # ---------------------------------------------------------------------------

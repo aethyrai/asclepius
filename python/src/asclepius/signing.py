@@ -19,7 +19,6 @@ import platform
 import re
 import shutil
 import sys
-import tempfile
 from importlib.resources import files
 from pathlib import Path
 
@@ -58,6 +57,15 @@ def _builds() -> dict:
 _BUILDS: dict | None = None
 
 
+_ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+
+
+def host_platform() -> str:
+    """The platform of this machine in the form of the signer program: `linux/amd64`."""
+    machine = platform.machine().lower()
+    return f"{sys.platform}/{_ARCH.get(machine, machine)}"
+
+
 def _parse_digests(text: str) -> dict[str, str]:
     """The digest file of the package: lines `<sha256>  <file name>`, as `sha256sum` writes them."""
     digests: dict[str, str] = {}
@@ -79,8 +87,7 @@ def _candidates(package: Path, archive: Path | None, system: str, machine: str,
     if archive is None:
         name, path = PROGRAM, package / "_bin" / PROGRAM
     else:
-        arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(machine.lower(), "")
-        name = f"{PROGRAM}-{system}-{arch}"
+        name = f"{PROGRAM}-{system}-{_ARCH.get(machine.lower(), '')}"
         path = archive.parent / name
     return [(path, digests[name])] if name in digests else []
 
@@ -133,8 +140,8 @@ def _check_info(info: object) -> dict:
         raise SignatureError(f"the signer program is not ready: {_clean(str(info['reason'])) or 'no reason given'}")
     if info["fips140_enabled"] is not True:
         raise SignatureError("the signer program says that FIPS 140-3 mode is off")
-    if info["platform"] not in known["platforms"]:
-        raise SignatureError(f"the signer program runs on a platform that is not supported: "
+    if info["platform"] not in known["platforms"] or info["platform"] != host_platform():
+        raise SignatureError(f"the signer program names a platform that is not supported or is not this machine: "
                              f"{_clean(str(info['platform']))}")
     build = info["module_build"]
     certificates = {entry["build"]: entry["certificate"] for entry in known["accepted"]}
@@ -158,14 +165,14 @@ def _check_info(info: object) -> dict:
     return info
 
 
-def _checked(scan_roots: tuple[str, ...]) -> tuple[bytes, dict]:
+def _checked() -> tuple[bytes, dict]:
     """The verified bytes of the signer program and its checked `info`. Raises SignatureError."""
     from . import _signerexec
 
     located = _located()
     if located is None or not located[0].is_file():
         raise SignatureError(_NO_PROGRAM)
-    program = _signerexec.verified_bytes(located[0], located[1], scan_roots)
+    program = _signerexec.verified_bytes(located[0], located[1])
     code, out, err = _signerexec.run_program(program, ["info"], b"")
     if code != 0:
         raise SignatureError(f"the signer program failed: {_clean(err.decode('utf-8', 'replace')) or f'exit {code}'}")
@@ -176,13 +183,13 @@ def _checked(scan_roots: tuple[str, ...]) -> tuple[bytes, dict]:
     return program, _check_info(info)
 
 
-def signer_info(scan_roots: tuple[str, ...] = ()) -> dict:
+def signer_info() -> dict:
     """What the signer program of this install says about itself, after each check.
 
     Raises SignatureError when the install has no program, when the file is not the shipped one, or
-    when the program is not an accepted, ready build. `scan_roots`: the paths that this run scans.
+    when the program is not an accepted, ready build.
     """
-    return _checked(scan_roots)[1]
+    return _checked()[1]
 
 
 def available() -> bool:
@@ -222,7 +229,7 @@ def keygen(secret_out: Path, public_out: Path) -> dict:
     """
     from . import _signerexec
 
-    program, info = _checked(())
+    program, info = _checked()
     code, _out, err = _signerexec.run_program(
         program, ["keygen", "--secret-out", os.fspath(secret_out), "--public-out", os.fspath(public_out)], b"")
     if code != 0:
@@ -230,7 +237,7 @@ def keygen(secret_out: Path, public_out: Path) -> dict:
     return info
 
 
-def sign(secret_path: Path, message: bytes, scan_roots: tuple[str, ...] = ()) -> tuple[bytes, dict]:
+def sign(secret_path: Path, message: bytes) -> tuple[bytes, dict]:
     """Sign `message` with the secret key file. Returns (signature, the info of the program that signed).
 
     The tool gives the program the PATH of the key. It does not read the key. The program gets the
@@ -239,7 +246,7 @@ def sign(secret_path: Path, message: bytes, scan_roots: tuple[str, ...] = ()) ->
     """
     from . import _signerexec
 
-    program, info = _checked(scan_roots)
+    program, info = _checked()
     size = _size(secret_path, "the secret key")
     if size == OLD_SECRET_KEY_BYTES:
         raise SignatureError(f"{secret_path}: this secret key was made by an earlier version: run `asc keygen` again")
@@ -252,6 +259,8 @@ def sign(secret_path: Path, message: bytes, scan_roots: tuple[str, ...] = ()) ->
     wrong = SignatureError("the answer of the signer program is not a signature from the program that the tool checked")
     try:
         answer = json.loads(out.decode("utf-8"))
+        if not isinstance(answer, dict):
+            raise wrong
         encoded = answer.pop("signature")
         if answer != info or not isinstance(encoded, str):
             raise wrong
@@ -263,7 +272,7 @@ def sign(secret_path: Path, message: bytes, scan_roots: tuple[str, ...] = ()) ->
     return signature, info
 
 
-def verify(public_path: Path, message: bytes, signature: bytes, scan_roots: tuple[str, ...] = ()) -> bool:
+def verify(public_path: Path, message: bytes, signature: bytes) -> bool:
     """True when `signature` is a valid ML-DSA-65 signature of `message` under the public key file.
 
     False for a signature that does not fit, and for a key or a signature of the wrong size. It raises
@@ -272,10 +281,10 @@ def verify(public_path: Path, message: bytes, signature: bytes, scan_roots: tupl
     """
     from . import _signerexec
 
-    program, _info = _checked(scan_roots)
+    program, _info = _checked()
     if _size(public_path, "the public key") != PUBLIC_KEY_BYTES or len(signature) != SIGNATURE_BYTES:
         return False
-    directory = tempfile.mkdtemp(prefix="asclepius-verify-")       # the signature is public data
+    directory = _signerexec.private_directory("asclepius-verify-")       # the signature is public data
     try:
         signature_file = os.path.join(directory, "signature")
         with open(os.open(signature_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
