@@ -129,6 +129,11 @@ label such as `ubuntu-latest`, which moves to a new image with no change in the 
 | `linux/arm64` | `ubuntu-24.04-arm` | Table 4, vendor-affirmed: "Ubuntu 24.04", "Generic ARM64 / AMD64 platform", page 23 |
 | `darwin/arm64` | `macos-15` | Table 4, vendor-affirmed: "Apple macOS 15", "Apple M series", page 18 |
 
+The signer program for darwin/arm64 needs macOS 13 or later: Go 1.27 writes macOS 13.0 as the
+minimum system into the program. So of the vendor-affirmed rows for macOS, the program runs on
+macOS 13, 14, 15 and 26, and not on macOS 12. The wheel for that platform has the tag
+`macosx_13_0_arm64`.
+
 Table 3 has tested rows for Ubuntu 24.04 and for Apple macOS 15. Those rows name a hardware model
 and, for Ubuntu, a hypervisor (ESXi 9.0). A hosted runner is not that hardware. So the rows of
 Table 4 are the ones that fit a runner.

@@ -119,9 +119,12 @@ def test_the_documents_state_the_claim_and_its_limit():
     assert "does not stop a person who builds a changed signer" in readme
     assert "`SHA256SUMS`" in readme and "gh attestation verify" in readme
     # the platforms, and what an install without the program does
-    for platform in ("Linux on x86-64", "Linux on ARM64", "macOS on Apple silicon"):
+    for platform in ("Linux on x86-64", "Linux on ARM64", "macOS 13 or later on Apple silicon"):
         assert platform in readme, platform
-    assert "Windows" in readme and "Intel" in readme and "exit 2" in readme
+    assert "Windows" in readme and "Intel" in readme and "exit 2" in readme and "macOS 12 and earlier" in readme
+    assert "py3-none-any" not in readme and "py3-none-any" not in _flat("RELEASING.md")
+    assert "macOS 13 or later" in " ".join((ROOT / "docs" / "standards" /
+                                            "cmvp-5581-go-cryptographic-module.md").read_text().split())
     assert "A scan needs no signer" in readme
     # the key file, and a key of an earlier version
     assert "The key file is yours to protect" in security and "externally loaded" in security

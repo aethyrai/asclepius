@@ -435,6 +435,13 @@ def test_ci_builds_and_runs_the_signer_on_each_platform():
     for name in ("test_signer_exec.py", "test_signing_client.py", "test_statement_v3.py", "test_signer_cross.py"):
         assert f"tests/{name}" in with_dev["run"], name
     assert "rm -r src/asclepius/_bin" in with_dev["run"]
+    wheel = steps["the platform wheel signs after a real install"]
+    assert "if" not in wheel and wheel["env"] == {"ASCLEPIUS_E2E": "1"} and "tests/test_wheel.py" in wheel["run"]
+    # the wheel holds the same release program that the Python jobs get
+    assert "cmp src/asclepius/_bin/asclepius-signer ../signer-out/asclepius-signer" in wheel["run"]
+    names = [s.get("name", s.get("uses", "")) for s in job["steps"]]
+    assert names.index("the platform wheel signs after a real install") < \
+        names.index("6. keep the program for the Python jobs")
     direct = steps["3. and 4. keygen, sign and verify, and the refusal with FIPS 140-3 mode off"]
     assert "scripts/check-signer.sh" in direct["run"]
     other = steps["5. a build of another module version makes no key"]["run"]

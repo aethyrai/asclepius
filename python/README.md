@@ -20,7 +20,8 @@ built from the certified source archive. The program refuses to work when FIPS 1
 certificate holds on a tested or vendor-affirmed operational environment. asclepius does not examine
 your environment.
 
-The package has the signer program for Linux on x86-64, Linux on ARM64 and macOS on Apple silicon.
+The package has the signer program for Linux on x86-64, Linux on ARM64 and macOS 13 or later on
+Apple silicon.
 On another platform a scan works, and the signing commands give one line and exit 2.
 
 Status: beta. Licence: Apache-2.0. The full documentation is in the repository README.
