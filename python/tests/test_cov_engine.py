@@ -456,11 +456,18 @@ def test_finding_for_key_unknown_subject_key():
                                 "/c.pem", "c")
     assert f is not None and f.category == "quantum-vulnerable"
     assert f.detail == "X.509 certificate with PQ/unknown subject key but signed with sha256WithRSAEncryption"
+    mldsa = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
+    pq_key = mldsa.MLDSA65PrivateKey.generate().public_key()
     for pq in ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "id-slh-dsa-sha2-128s", "SLH-DSA-SHAKE-256f"):
         assert engine._sig_alg_classical(_FakeCert(pq)) == ""
-        assert engine._finding_for_key(object(), _FakeCert(pq), "X.509", "/c.pem", "c") is None
+        assert engine._finding_for_key(pq_key, _FakeCert(pq), "X.509", "/c.pem", "c") is None
+        # fail closed: a subject key of no known class is not post-quantum, even under a PQ signature
+        unknown = engine._finding_for_key(object(), _FakeCert(pq), "X.509", "/c.pem", "c")
+        assert unknown is not None and unknown.confidence == "low" and "unknown key type" in unknown.detail
     assert engine._sig_alg_classical(_FakeCert("dsa-with-sha256")) == "dsa-with-sha256"
-    assert engine._finding_for_key(object(), None, "key", "/c.pem", "c") is None
+    assert engine._finding_for_key(pq_key, None, "key", "/c.pem", "c") is None
+    f = engine._finding_for_key(object(), None, "key", "/c.pem", "c")
+    assert f is not None and f.confidence == "low" and f.category == "quantum-vulnerable"
 
 
 def test_sig_alg_and_cert_extra_tolerate_broken_certs():
