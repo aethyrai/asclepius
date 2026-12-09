@@ -338,3 +338,38 @@ def test_the_documents_state_what_migrate_writes():
     assert "`migration.json`" in guide and "one source" in guide
     log = " ".join((ROOT / "CHANGELOG.md").read_text().split())
     assert "`migration.json`" in log and "is not clean" in log
+
+
+_KEY_IN = re.compile(r"--(?:secret|public|key)\s+(\S+)")
+_KEY_OUT = re.compile(r"--(?:secret|public)-out\s+(\S+)")
+
+
+def _key_files_read_before_made(text: str) -> list[str]:
+    """Each key file that an `asc` line of a code block reads, and that no earlier `asc` line of the
+    same document made: a reader who copies the lines in order gets `cannot read --public key`."""
+    made: set[str] = set()
+    missing = []
+    for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
+        for line in block.splitlines():
+            cmd = line.split("#", 1)[0].strip()
+            if not cmd.startswith(("asc ", "asclepius ")):
+                continue
+            missing += [f"{f}: {cmd}" for f in _KEY_IN.findall(cmd) if f not in made]
+            made.update(_KEY_OUT.findall(cmd))
+    return missing
+
+
+def test_a_document_makes_each_key_file_before_a_command_reads_it():
+    # The Quick start of python/README.md (the PyPI page) ran `asc attest` with no `asc keygen`.
+    bad = {str(p.relative_to(ROOT)): m for p in _public_files() if p.suffix == ".md" and p.is_file()
+           for m in [_key_files_read_before_made(p.read_text())] if m}
+    assert bad == {}
+
+
+def test_the_key_file_check_finds_a_missing_keygen():
+    good = "```\nasc keygen --secret-out k.sec --public-out k.pub\nasc attest . --secret k.sec --public k.pub\n```\n"
+    bad = "```\nasc attest . --secret k.sec --public k.pub\nasc verify a.json --key k.pub\n```\n"
+    assert _key_files_read_before_made(good) == []
+    assert _key_files_read_before_made(bad) == ["k.sec: asc attest . --secret k.sec --public k.pub",
+                                                "k.pub: asc attest . --secret k.sec --public k.pub",
+                                                "k.pub: asc verify a.json --key k.pub"]
