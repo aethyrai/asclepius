@@ -2,7 +2,7 @@
 #
 #   repos:
 #     - repo: https://github.com/aethyrai/asclepius
-#       rev: v0.2.0
+#       rev: v0.2.1
 #       hooks:
 #         - id: asclepius-pq-scan        # post-quantum readiness (advisory by default)
 #

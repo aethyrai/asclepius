@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asclepius-scan"
-version = "0.2.0"
+version = "0.2.1"
 description = "Offline post-quantum readiness scanner (CBOM + ML-DSA-signed attestation)"
 readme = "README.md"
 requires-python = ">=3.9"

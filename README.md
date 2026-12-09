@@ -6,7 +6,7 @@ lists what it finds, ranks the findings, and signs the result.
 It has one job: post-quantum readiness. It works with no network connection, and it changes nothing
 on the machine that it scans.
 
-Status: beta, version 0.2.0. Licence: Apache-2.0.
+Status: beta, version 0.2.1. Licence: Apache-2.0.
 
 Read [Limits](#limits) before you rely on a result.
 
@@ -31,7 +31,7 @@ If the package is not on PyPI yet, install the wheel of your platform from a rel
 on Linux on x86-64:
 
 ```
-pip install "asclepius_scan-0.2.0-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"
+pip install "asclepius_scan-0.2.1-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"
 ```
 
 A release has one wheel for each platform with a signer program, and each wheel holds that program.
@@ -253,7 +253,7 @@ It does not check the signature. Use `asc verify` for that.
 ## Container image
 
 ```
-docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.2.0 pq-scan /scan
+docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.2.1 pq-scan /scan
 ```
 
 The image is for linux/amd64. It has the `certs` extra and the signer program of that platform, so
@@ -268,7 +268,7 @@ its type and size, and the attestation states "certificate_parser: not installed
 GitHub Actions:
 
 ```yaml
-- uses: aethyrai/asclepius@v0.2.0
+- uses: aethyrai/asclepius@v0.2.1
   with:
     args: pq-scan . --fail-on-vulnerable
 ```
