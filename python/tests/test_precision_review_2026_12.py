@@ -235,7 +235,7 @@ def test_a_parsed_key_of_an_unknown_class_keeps_a_low_finding(tmp_path, monkeypa
 
 
 def test_without_the_post_quantum_classes_no_key_counts_as_post_quantum(monkeypatch):
-    """cryptography before 48 has no ML-DSA or ML-KEM class: then no key is post-quantum."""
+    """cryptography before 47 has no ML-DSA or ML-KEM class: then no key is post-quantum."""
     import sys
 
     pytest.importorskip("cryptography")
