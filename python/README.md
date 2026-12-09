@@ -10,6 +10,7 @@ It is read-only, and it works with no network connection.
 pip install "asclepius-scan[certs]"
 asc pq-scan .
 asc pq-scan . --format cbom
+asc keygen --secret-out k.sec --public-out k.pub
 asc attest . --secret k.sec --public k.pub
 asc verify attestation.json --key k.pub --cbom attestation.cbom.json
 asc migrate . --framework omb-m-26-15
