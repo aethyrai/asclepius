@@ -1,4 +1,4 @@
-"""The public tree: Apache-2.0, version 0.2.0, honest limits in the README, no internal material."""
+"""The public tree: Apache-2.0, version 0.2.1, honest limits in the README, no internal material."""
 import re
 import subprocess
 import sys
@@ -10,6 +10,7 @@ import asclepius
 from asclepius import mitigation
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = "0.2.1"   # RELEASING.md lists each file that holds it
 FORBIDDEN = ["Proprietary", "All rights reserved", "and confidential", "psam", "SBIR",
              "COMPETITIVE-LANDSCAPE", "our repos", "our own repos", "estate recall review",
              "hades", "shai-hulud", "sandworm", "licensing@"]
@@ -55,23 +56,25 @@ def test_license_is_apache_2():
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib needs Python 3.11")
-def test_metadata_says_apache_and_0_2_0():
+def test_metadata_says_apache_and_the_version():
     import tomllib
 
     for f in ("python/pyproject.toml", "pyproject.toml"):
         p = tomllib.loads((ROOT / f).read_text())["project"]
-        assert p["license"] == "Apache-2.0" and p["version"] == "0.2.0", f
+        assert p["license"] == "Apache-2.0" and p["version"] == VERSION, f
         fonts = "src/asclepius/web/OFL.txt" if f == "python/pyproject.toml" else "python/src/asclepius/web/OFL.txt"
         assert set(p["license-files"]) == {"LICENSE", "NOTICE", fonts}   # OFL.txt: the bundled fonts
         assert "Development Status :: 4 - Beta" in p["classifiers"]
         assert not [c for c in p["classifiers"] if c.startswith("License ::")]
     cargo = tomllib.loads((ROOT / "asclepius-core" / "Cargo.toml").read_text())["package"]
-    assert cargo["version"] == "0.2.0" and cargo["license"] == "Apache-2.0"
+    assert cargo["version"] == VERSION and cargo["license"] == "Apache-2.0"
+    core = tomllib.loads((ROOT / "asclepius-core" / "pyproject.toml").read_text())["project"]
+    assert core["version"] == VERSION
     assert 'licenses="Apache-2.0"' in (ROOT / "Dockerfile").read_text()
 
 
-def test_version_is_0_2_0():
-    assert asclepius.__version__ == "0.2.0"
+def test_the_package_reports_the_version():
+    assert asclepius.__version__ == VERSION
 
 
 def test_security_md_has_a_contact_address():
@@ -186,9 +189,9 @@ def test_the_removed_strategy_document_is_gone_and_the_template_exists():
     assert "TEMPLATE.yaml" not in listed and "pq-readiness.yaml" in listed
 
 
-def test_the_changelog_has_one_entry_for_0_2_0():
+def test_the_changelog_has_one_entry_for_each_release():
     c = (ROOT / "CHANGELOG.md").read_text()
-    assert re.findall(r"^## \[?(\d+\.\d+\.\d+)", c, re.M) == ["0.2.0"]
+    assert re.findall(r"^## \[?(\d+\.\d+\.\d+)", c, re.M) == [VERSION, "0.2.0"]
     assert "SSH classical key exchange" in c          # the removed rule names, for policy files (L8)
 
 

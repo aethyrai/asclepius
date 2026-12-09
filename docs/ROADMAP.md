@@ -1,6 +1,6 @@
 # Roadmap
 
-Version 0.2.0 is a beta. This page lists what is not built. Each item is a good first issue to open.
+Version 0.2.1 is a beta. This page lists what is not built. Each item is a good first issue to open.
 
 ## Not built
 

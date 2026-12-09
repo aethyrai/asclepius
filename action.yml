@@ -1,6 +1,6 @@
 # Reusable GitHub Action: run an asclepius scan in CI in one step.
 #
-#   - uses: aethyrai/asclepius@v0.2.0
+#   - uses: aethyrai/asclepius@v0.2.1
 #     with:
 #       args: pq-scan . --format sarif
 #       output: asclepius.sarif     # not a '>' redirect in args (see `output` below)

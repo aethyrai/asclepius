@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 (beta)
+
+A fix of the documentation. The code of the tool and the signer program do not change.
+
+- **The Quick start on the PyPI page makes the keys before it uses them.** In 0.2.0, it ran
+  `asc attest` with no `asc keygen` line, and the command stopped with
+  `cannot read --public key k.pub`.
+  Technical: `python/README.md` has the line `asc keygen --secret-out k.sec --public-out k.pub`. A
+  test reads each Markdown file of the tree and fails when an `asc` line reads a key file that no
+  earlier line of the document makes.
+- **The signer program is the program of 0.2.0.** It reports the version `asclepius-signer 0.2.0`,
+  and its SHA-256 digests in `signer/release-sha256.txt` do not change.
+
 ## 0.2.0 (beta)
 
 The first public release. asclepius has one job: post-quantum readiness.
