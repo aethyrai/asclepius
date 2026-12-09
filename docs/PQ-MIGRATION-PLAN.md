@@ -18,7 +18,7 @@ The first problem of each migration is the same: you cannot replace what you can
 | 4. Plan | Write the plan. | `asc migrate`, and `asc migrate --framework omb-m-26-15` for the federal plan format. |
 | 5. Change | Replace the algorithms. | Not done by the tool. It writes example code for a hybrid wrapper. You make the change. |
 | 6. Check | Show progress and stop a return of old algorithms. | `--baseline`, `--fail-on-vulnerable`, a policy file. The scan also reports cryptography that is already post-quantum. |
-| 7. Prove | Keep evidence. | `asc attest`: a statement signed with ML-DSA-65 that seals the CBOM and states the scope. `--framework` adds the controls that an inventory is evidence for. |
+| 7. Prove | Keep evidence. | `asc attest`: a statement signed with ML-DSA-65 that seals the CBOM and states the scope. ML-DSA-65 is not a CNSA 2.0 parameter set. `--framework` adds the controls that an inventory is evidence for. |
 | 8. Repeat | Run it on each change. | The GitHub Action, the pre-commit hook, `asc dashboard` and `asc tui`. |
 
 ## What a static scan cannot do
@@ -28,6 +28,9 @@ The first problem of each migration is the same: you cannot replace what you can
 - It does not look inside compiled programs or archives. It counts the archives and reports the count.
 - It does not know what a server negotiates on the network.
 - A pattern can match a comment or a document. Each finding has a confidence for that reason.
+- It does not check if a program uses a validated module. It sees algorithm names only.
+
+The README section [Limits](../README.md#limits) lists each limit of the tool.
 
 Use the result as the first map of the work, together with review and with network observation.
 

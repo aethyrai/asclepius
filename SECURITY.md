@@ -39,6 +39,8 @@ asclepius reads untrusted input: the tree that it scans, and a custom rule pack.
 
 ## What the tool does not protect against
 
+The README section [Limits](README.md#limits) lists each limit of the tool in one place.
+
 - **The owner of the tree.** A person who controls the scanned files can hide cryptography from a
   static scan, for example in an excluded directory or with a `pq-allow` comment. The signed
   coverage lists the excluded directories, each skipped file and each line where a `pq-allow` marker

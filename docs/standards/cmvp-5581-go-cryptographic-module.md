@@ -156,6 +156,10 @@ algorithm certificate A8028, with the parameter set ML-DSA-65 and the signature 
 The signer program uses ML-DSA-65, the external interface, hedged signing and an empty context
 string. Table 14, "Approved Services", page 60, lists "ML-DSA Hedged Sign" as an approved service.
 
+Note for asclepius: CNSA 2.0 approves ML-DSA-87 only. This certificate lists ML-DSA-65. A statement
+of asclepius is not a CNSA 2.0 signature, and an ML-DSA-87 signer would be outside this
+certificate. See [cnsa-2.0-faq.md](cnsa-2.0-faq.md).
+
 ## What `fips140_enabled` means
 
 Section 2.4, "Modes of Operation", page 24. Table 5 gives the status indicator of approved mode as
