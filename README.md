@@ -390,7 +390,7 @@ writes part of the evidence.
 | The private temporary directory is mounted `noexec` and the system cannot run the signer from memory | Exit 2, with the instruction to set `TMPDIR`. |
 | A secret key file of an earlier version (4,032 bytes) | Exit 2. Run `asc keygen` again. |
 | `asc verify` reads a statement that names no module, a statement from a development build, or a signed file that is not a statement or a rule pack | Exit 1: not accepted, also when the signature is valid. |
-| The scan cannot read part of its scope, or cannot certify it | Exit 2. Never "clean". |
+| The scan cannot read part of its scope, or cannot certify it | With `--fail-on-vulnerable`: exit 2. Without a gate: exit 0 and a warning. Never "clean": a scan result has `clean` false, and an attestation has `quantum_ready` false. |
 
 ### What the scan cannot see
 
