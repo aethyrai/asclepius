@@ -349,11 +349,12 @@ _KEY_OUT = re.compile(r"--(?:secret|public)-out\s+(\S+)")
 
 def _key_files_read_before_made(text: str) -> list[str]:
     """Each key file that an `asc` line of a code block reads, and that no earlier `asc` line of the
-    same document made: a reader who copies the lines in order gets `cannot read --public key`."""
+    same document made: a reader who copies the lines in order gets `cannot read --public key`. A line
+    that ends with `\\` continues on the next line."""
     made: set[str] = set()
     missing = []
     for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
-        for line in block.splitlines():
+        for line in block.replace("\\\n", " ").splitlines():
             cmd = line.split("#", 1)[0].strip()
             if not cmd.startswith(("asc ", "asclepius ")):
                 continue
@@ -373,6 +374,10 @@ def test_the_key_file_check_finds_a_missing_keygen():
     good = "```\nasc keygen --secret-out k.sec --public-out k.pub\nasc attest . --secret k.sec --public k.pub\n```\n"
     bad = "```\nasc attest . --secret k.sec --public k.pub\nasc verify a.json --key k.pub\n```\n"
     assert _key_files_read_before_made(good) == []
+    continued = "```\nasclepius dashboard . \\\n  --secret key.sec --public key.pub   # sign\n```\n"
+    assert _key_files_read_before_made(continued) == [
+        "key.sec: asclepius dashboard .    --secret key.sec --public key.pub",
+        "key.pub: asclepius dashboard .    --secret key.sec --public key.pub"]
     assert _key_files_read_before_made(bad) == ["k.sec: asc attest . --secret k.sec --public k.pub",
                                                 "k.pub: asc attest . --secret k.sec --public k.pub",
                                                 "k.pub: asc verify a.json --key k.pub"]
