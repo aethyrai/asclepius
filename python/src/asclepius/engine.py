@@ -614,7 +614,7 @@ def _classify_public_key(pubkey) -> tuple[str, str] | None:
 
 def _post_quantum_key_types() -> tuple[type, ...]:
     """The public-key classes of cryptography that are post-quantum (ML-DSA, ML-KEM). A version
-    before 48 has none, and then no parsed key counts as post-quantum."""
+    before 47 has none, and then no parsed key counts as post-quantum."""
     try:
         from cryptography.hazmat.primitives.asymmetric import mldsa, mlkem
     except ImportError:
