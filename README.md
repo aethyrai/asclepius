@@ -27,8 +27,9 @@ Read [Limits](#limits) before you rely on a result.
 pip install "asclepius-scan[certs]"
 ```
 
-If the package is not on PyPI yet, install the wheel of your platform from a release, for example
-on Linux on x86-64:
+For a machine with no network connection, download the files on a machine with one. Get the wheel
+of your platform from the GitHub Release, and check it with `SHA256SUMS`. Get its dependencies with
+`pip download`. Then install the wheel, for example on Linux on x86-64:
 
 ```
 pip install "asclepius_scan-0.2.1-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"

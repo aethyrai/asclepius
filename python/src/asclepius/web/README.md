@@ -31,6 +31,7 @@ Everything stays on the machine.
 
 ```bash
 asclepius dashboard .                 # scan ./, open the dashboard (loopback only)
+asclepius keygen --secret-out key.sec --public-out key.pub   # once: the signing keys
 asclepius dashboard . \
   --secret key.sec --public key.pub --framework nist-800-53   # also sign the Evidence view
 asclepius dashboard --no-scan         # explore a bundled real sample (no scan)

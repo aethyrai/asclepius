@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+import asclepius
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 RETAG = SCRIPTS / "retag-wheel.py"
@@ -183,8 +185,9 @@ def built(tmp_path_factory):
 @E2E
 def test_wheel_tag_is_for_the_platform_not_any(built):
     wheel, _sdist = built
-    assert wheel.name == f"asclepius_scan-0.2.0-py3-none-{TAGS[_host()]}.whl"
-    assert "Root-Is-Purelib: false" in zipfile.ZipFile(wheel).read("asclepius_scan-0.2.0.dist-info/WHEEL").decode()
+    version = asclepius.__version__   # the built package, not the synthetic wheels above
+    assert wheel.name == f"asclepius_scan-{version}-py3-none-{TAGS[_host()]}.whl"
+    assert "Root-Is-Purelib: false" in zipfile.ZipFile(wheel).read(f"asclepius_scan-{version}.dist-info/WHEEL").decode()
 
 
 @E2E

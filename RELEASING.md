@@ -10,6 +10,10 @@ asclepius uses three numbers: `MAJOR.MINOR.PATCH`.
   command.
 - A patch release has fixes only.
 - A change to the attestation format gets a new `schema_version`.
+- The signer program has its own version: `ProgramVersion` in `signer/constants.go`, which
+  `signer/check_test.go` asserts. It changes only when the signer changes, not with the package. A
+  changed signer changes `signer/release-sha256.txt`, and it needs a new reference build on all three
+  platforms.
 
 ## What a release needs
 
