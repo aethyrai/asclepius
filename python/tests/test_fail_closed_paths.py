@@ -127,6 +127,7 @@ def test_pq_scan_discloses_unreadable_and_gates_exit_2(tmp_path, unlistable, cap
     assert cli.main(["pq-scan", str(tmp_path), "--format", "json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["coverage"]["unreadable_paths"] == 1 and len(data["unreadable"]) == 1
+    assert data["clean"] is False                                     # advisory, but never "clean"
 
 
 @needs_nonroot

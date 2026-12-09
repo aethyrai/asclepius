@@ -88,6 +88,14 @@ linux/arm64 and for darwin/arm64, and in each of the three downloaded files it h
 the policy gives. `signer/GO_VERSION` names the release, and `signer/go-checksums.txt` has the
 checksum of each of the three downloads.
 
+Go 1.26.12, of the 1.26 release line, also holds the certified archive. On 2026-12-08 the three
+downloads `go1.26.12.linux-amd64.tar.gz`, `go1.26.12.linux-arm64.tar.gz` and
+`go1.26.12.darwin-arm64.tar.gz` had the SHA-256 that go.dev publishes, and in each of them
+`lib/fips140/v1.26.0-cd900eea.zip` has the SHA-256
+`9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912`. Go 1.26.11 holds
+`lib/fips140/v1.26.0.zip` and no `v1.26.0-cd900eea.zip`. The project does not build with Go 1.26.12:
+the build script accepts only the release in `signer/GO_VERSION`.
+
 Go 1.27.4 and earlier do not hold the certified archive. Go 1.27.4 holds `lib/fips140/v1.26.0.zip`,
 which has another digest, and a program that is built from it carries the line
 `build GOFIPS140=v1.26.0`. The signer program does not accept that build setting, and the build
