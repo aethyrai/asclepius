@@ -38,7 +38,7 @@ crypto_indicators:
       - '\b(public|private)(En|De)crypt\('                                # Node.js crypto RSA encryption
       - 'createSign\(|createVerify\('                                    # Node.js crypto (RSA/ECDSA/DSA keys)
       - 'key_type\s*[=:]\s*[''"]?(?-i:rsa)\b'                           # Vault PKI (lower case; Azure is the cloud-kms rule)
-      - '(?:\b|_)(?:PKCS_RSA_(?:PSS_)?SHA\d+|RSA_PKCS1_(?:\d+_\d+_)?SHA\d+|RSA_PSS_(?:\d+_\d+_)?SHA\d+)\b'  # Rust ring / rcgen
+      - '(?:\b|_)(?:PKCS_RSA_(?:PSS_)?SHA\d+|RSA_PKCS1_(?:\d+_\d+_)?SHA\d+|RSA_PSS_(?:\d+_\d+_)?SHA\d+)(?:\b|_)'  # Rust ring / rcgen / rustls-webpki
 
   - id: ecc
     name: Elliptic-curve crypto (ECDSA/ECDH/EC — Shor-breakable)

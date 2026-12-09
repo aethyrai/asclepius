@@ -38,6 +38,10 @@ def _rules_on(tmp_path, name: str, text: str) -> dict[str, str]:
     ("params.alg = &rcgen::PKCS_RSA_SHA256;", "rsa"),
     ("let v = &signature::RSA_PKCS1_2048_8192_SHA256;", "rsa"),
     ("let s = &signature::RSA_PSS_SHA512;", "rsa"),
+    # a suffix after SHA<n>: `_` is a word character, so a plain word boundary does not end the name
+    ("let v = &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY;", "rsa"),        # ring
+    ("let a = webpki::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS;", "rsa"),                # rustls-webpki
+    ("let a = webpki::RSA_PSS_2048_8192_SHA256_LEGACY_KEY;", "rsa"),                     # rustls-webpki
 ])
 def test_a_constant_name_with_underscores_is_found(tmp_path, line, rule):
     found = _rules_on(tmp_path, "keys.rs", line + "\n")
@@ -172,3 +176,74 @@ def test_a_low_confidence_finding_is_a_mention_not_a_plan_item():
     assert [loc for loc, _ in fams[0]["locations"]] == ["src/a.py:9"]
     data = migrate.plan_data(".", "0.2.0", [live, comment])
     assert data["counts"] == {"actionable": 1, "families": 1, "mentions": 1}
+
+
+# --- 3: a parsed key of a class that the classifier does not know is not "post-quantum" ----------
+# RFC 3526 group 14 (2048-bit MODP): fixed parameters, so the test does not generate a 2048-bit prime.
+_MODP_2048 = int(
+    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD"
+    "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
+    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F"
+    "83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B"
+    "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA0510"
+    "15728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
+
+
+def _dh_public_pem(bits: int) -> str:
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import dh
+
+    if bits == 2048:
+        params = dh.DHParameterNumbers(_MODP_2048, 2).parameters()
+    else:
+        params = dh.generate_parameters(generator=2, key_size=bits)
+    return params.generate_private_key().public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+@pytest.mark.parametrize(("bits", "category"), [(512, "quantum-weakened"), (2048, "quantum-vulnerable")])
+def test_a_diffie_hellman_public_key_file_is_a_finding(tmp_path, bits, category):
+    """Before the fix a DH public key gave no finding: 'parses, but no class' counted as post-quantum."""
+    (tmp_path / "dh.pem").write_text(_dh_public_pem(bits))
+    found = [f for f in cli._pq_findings(PACK, str(tmp_path)) if f.location.endswith("dh.pem")]
+    assert len(found) == 1, [f.detail for f in cli._pq_findings(PACK, str(tmp_path))]
+    assert found[0].category == category and f"DH-{bits}" in found[0].detail, found[0]
+
+
+def test_a_diffie_hellman_public_key_in_source_is_a_finding(tmp_path):
+    pem = _dh_public_pem(512)
+    (tmp_path / "kex.py").write_text(f'DH_PUB = """{pem}"""\n')
+    found = [f for f in cli._pq_findings(PACK, str(tmp_path)) if "embedded in a text file" in f.detail]
+    assert len(found) == 1, [f.detail for f in cli._pq_findings(PACK, str(tmp_path))]
+    assert "DH-512" in found[0].detail and found[0].category == "quantum-weakened", found[0]
+
+
+def test_a_parsed_key_of_an_unknown_class_keeps_a_low_finding(tmp_path, monkeypatch):
+    """Only a key that is positively post-quantum gives no finding. Any other key that parses but
+    that no class matches stays a low-confidence finding, in a key file and in a source file."""
+    from asclepius import engine
+
+    monkeypatch.setattr(engine, "_classify_public_key", lambda pubkey: None)
+    pem = _ed25519_public_pem()
+    (tmp_path / "unknown.pem").write_text(pem)
+    (tmp_path / "pin.ts").write_text(f"const K = `{pem}`\n")
+    found = {f.location.rsplit("/", 1)[-1]: f for f in cli._pq_findings(PACK, str(tmp_path))}
+    for loc in ("unknown.pem", "pin.ts:1"):
+        assert found[loc].confidence == "low" and found[loc].category == "quantum-vulnerable", found
+        assert "unknown key type" in found[loc].detail, found[loc]
+
+
+def test_without_the_post_quantum_classes_no_key_counts_as_post_quantum(monkeypatch):
+    """cryptography before 48 has no ML-DSA or ML-KEM class: then no key is post-quantum."""
+    import sys
+
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import asymmetric
+
+    from asclepius import engine
+
+    for name in ("mldsa", "mlkem"):
+        monkeypatch.delattr(asymmetric, name, raising=False)
+        monkeypatch.setitem(sys.modules, f"cryptography.hazmat.primitives.asymmetric.{name}", None)
+    assert engine._post_quantum_key_types() == ()

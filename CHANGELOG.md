@@ -8,8 +8,11 @@ The first public release. asclepius has one job: post-quantum readiness.
   other files, SSH and TLS settings, cloud and VPN settings, and dependency manifests.
   Technical: `asc pq-scan`, with text, JSON, SARIF and CycloneDX CBOM output. Exit codes 0, 1 and 2.
   A public key or a certificate request in a text file, and a `.csr` file, give their key type and
-  size. A post-quantum key, certificate or request gives no finding. A constant name such as
-  `PKCS_ECDSA_P256_SHA256` or `RSA_PKCS1_2048_8192_SHA256` (Rust ring, rcgen) is found. A key type
+  size. A Diffie-Hellman public key gives `DH-<size>`. A post-quantum (ML-DSA or ML-KEM) key,
+  certificate or request gives no finding. A key of another type that no rule names stays a
+  low-confidence finding. A constant name such as `PKCS_ECDSA_P256_SHA256`,
+  `RSA_PKCS1_2048_8192_SHA256` or `RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS` (Rust ring, rcgen,
+  rustls-webpki) is found. A key type
   has one rule for each source: Vault PKI (`key_type = "ec"`), Azure (`key_type = "EC"`), Bicep
   (`azure-key-vault-bicep`) and a JWK in JavaScript or TypeScript (`jwk-js`).
 - **A reader for SSH and TLS settings.** It knows the directives, so a removal is not a finding and a

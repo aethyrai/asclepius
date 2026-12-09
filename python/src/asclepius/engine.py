@@ -590,12 +590,13 @@ def scope_digest(root: str, skip: frozenset[str] = frozenset()) -> tuple[int, st
 
 
 def _classify_public_key(pubkey) -> tuple[str, str] | None:
-    """Return (label, status) if quantum-vulnerable/weakened, else None (PQ/unknown).
+    """Return (label, status) if quantum-vulnerable/weakened, else None (no class matches).
 
-    Undersized classical keys (RSA/DSA < 2048, EC < 224-bit) are reported as 'weakened'
+    Undersized classical keys (RSA/DSA/DH < 2048, EC < 224-bit) are reported as 'weakened'
     (classically broken), distinct from the 'vulnerable' (Shor-only) full-strength ones.
+    None does not mean post-quantum: `_post_quantum_key_types` decides that.
     """
-    from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa, x448, x25519
+    from cryptography.hazmat.primitives.asymmetric import dh, dsa, ec, ed448, ed25519, rsa, x448, x25519
 
     if isinstance(pubkey, rsa.RSAPublicKey):
         return (f"RSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
@@ -606,7 +607,20 @@ def _classify_public_key(pubkey) -> tuple[str, str] | None:
         return (type(pubkey).__name__.replace("PublicKey", ""), "vulnerable")
     if isinstance(pubkey, dsa.DSAPublicKey):
         return (f"DSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+    if isinstance(pubkey, dh.DHPublicKey):
+        return (f"DH-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
     return None
+
+
+def _post_quantum_key_types() -> tuple[type, ...]:
+    """The public-key classes of cryptography that are post-quantum (ML-DSA, ML-KEM). A version
+    before 48 has none, and then no parsed key counts as post-quantum."""
+    try:
+        from cryptography.hazmat.primitives.asymmetric import mldsa, mlkem
+    except ImportError:
+        return ()
+    return (mldsa.MLDSA44PublicKey, mldsa.MLDSA65PublicKey, mldsa.MLDSA87PublicKey,
+            mlkem.MLKEM768PublicKey, mlkem.MLKEM1024PublicKey)
 
 
 def _sig_alg_classical(cert) -> str:
@@ -644,7 +658,12 @@ def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding
         if cert is not None and _sig_alg_classical(cert):
             return Finding(target, "quantum-vulnerable",
                            f"{kind} with PQ/unknown subject key but {extra.lstrip('; ')}", location=full)
-        return None
+        if isinstance(pubkey, _post_quantum_key_types()):
+            return None
+        # fail closed: a key that parses but that no class matches is not known to be post-quantum
+        return Finding(target, "quantum-vulnerable",
+                       f"{kind} of an unknown key type ({type(pubkey).__name__}) — inspect manually{extra}",
+                       location=full, confidence="low")
     label, status = cls
     if status == "vulnerable":
         cat, note = "quantum-vulnerable", "Shor-breakable; migrate to ML-DSA / ML-KEM"
@@ -851,8 +870,9 @@ _EMBEDDED_NOTE = " (embedded in a text file)"
 
 def _parses_as_key_material(pem: bytes) -> bool:
     """True when the library reads the block as a certificate, a public key or a certificate request.
-    Such a block with no finding has a post-quantum or unknown key (an ML-DSA certificate, a pinned
-    ML-DSA key): that is not "unparsed" material. The caller has the [certs] extra."""
+    Such a block with no finding has a post-quantum key (an ML-DSA certificate, a pinned ML-DSA key):
+    that is not "unparsed" material. A key of an unknown class has a finding (`_finding_for_key`).
+    The caller has the [certs] extra."""
     from cryptography import x509
     from cryptography.hazmat.primitives import serialization
 
