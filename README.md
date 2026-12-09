@@ -8,6 +8,8 @@ on the machine that it scans.
 
 Status: beta, version 0.2.0. Licence: Apache-2.0.
 
+Read [Limits](#limits) before you rely on a result.
+
 ## What it does
 
 1. **Find.** `asc pq-scan` reads source code, certificates and keys, SSH and TLS settings files, and
@@ -213,6 +215,11 @@ The default plan lists each primitive family, most urgent first, with the post-q
 library for each language, and each location as a check box. It also writes example code for a
 hybrid wrapper. The tool does not edit your source.
 
+The plan lists a finding as a location only when it is high confidence and it is in source code, a
+key or certificate file, or a settings file. A low-confidence match, a document, a test and a data
+file are mentions: the plan gives their count, not a check box. In a review on 2026-12-08, 88 of 88
+low-confidence matches in source code were comments or prose.
+
 The tool builds the plan one time, as data, and writes three views of it:
 
 | File | Contents |
@@ -318,11 +325,95 @@ or with a pattern that cannot run, gives exit 2.
 
 ## Limits
 
+Read this section before you rely on a result. It puts each limit of the tool in one place. The
+sections above give the details.
+
+### What "validated" means here
+
+"Validated" is a property of one module in one configuration. It is not a property of asclepius, of
+its output or of your machine.
+
+The Go Cryptographic Module v1.26.0 holds FIPS 140-3 certificate #5581. The certificate holds only
+when all four conditions are true:
+
+1. **The module.** The code is the certified source archive `v1.26.0-cd900eea`, unmodified. Another
+   build of v1.26.0, with another digest, is not covered. Go releases before 1.26.12 and 1.27.5
+   carry such a build.
+2. **The build.** The program is built with `GOFIPS140=v1.26.0`, and `go version -m` shows
+   `build GOFIPS140=v1.26.0-cd900eea`.
+3. **The mode.** FIPS 140-3 mode is on when the program runs.
+4. **The environment.** Your operating system and your hardware match a tested or vendor-affirmed
+   operational environment in the security policy of the certificate.
+
+The signer program checks conditions 1 to 3, and its platform, before each key operation. When one
+check fails, it refuses. It does not check condition 4: it reads no operating system version and no
+hardware. For that reason, nothing that asclepius writes says that your machine runs a validated
+module, and its output is no basis for that claim. Compare your environment with the tables that
+[the record of the certificate](docs/standards/cmvp-5581-go-cryptographic-module.md) names.
+
+### What a signature proves, and what it does not
+
+A valid signature proves one thing: the signed files did not change after the holder of the secret
+key signed them.
+
+It does not prove these things:
+
+- **That the scan is complete.** The coverage block of the statement says what the scan did not
+  read. Read it.
+- **That the module block is true.** The block is the signer's own statement. A person who builds a
+  changed signer can write the same text, and the signature still verifies. The proof for a third
+  party is the released program: its entry in `SHA256SUMS` and its build provenance.
+- **That the key had the protection of the certificate.** `asc keygen` makes the key inside the
+  module. Then the key is a file. The signer reads the secret key from that file for each signature.
+  The security policy gives no assurance for key material that the program loads from outside the
+  module. So each signature of asclepius uses a key that the certificate does not cover. The
+  protection of the key file is yours: see [SECURITY.md](SECURITY.md).
+- **That the signature meets CNSA 2.0.** The signer uses ML-DSA-65. CNSA 2.0 approves ML-DSA-87
+  only, for national security systems
+  ([the FAQ record](docs/standards/cnsa-2.0-faq.md)). A statement of asclepius is not a CNSA 2.0
+  signature. The tool has no other parameter set. The record of the certificate lists ML-DSA-65 as
+  the parameter set of A8028, so an ML-DSA-87 signer would be outside this certificate.
+- **That the rule pack is genuine.** The bundled rule pack is not signed. Verify the release with
+  `SHA256SUMS` and `gh attestation verify`.
+
+### When the tool refuses
+
+A refusal gives one line and an exit code. The tool never falls back to another signer, and it never
+writes part of the evidence.
+
+| Condition | Result |
+|---|---|
+| No signer program: Windows, a Mac with an Intel processor, an install from the source tree | `keygen`, `sign`, `attest`, `verify` and `--require-signature` give exit 2. A scan works. |
+| The signer file does not have the digest inside the package | Exit 2. The tool does not run it. |
+| The signer is not a build of the certified archive, the module version differs, FIPS 140-3 mode is off, or the platform is not Linux x86-64, Linux ARM64 or macOS on Apple silicon | Exit 2. |
+| A development build of the signer | Refused, unless the test suite set `ASCLEPIUS_DEV_SIGNER=1`. |
+| The private temporary directory is mounted `noexec` and the system cannot run the signer from memory | Exit 2, with the instruction to set `TMPDIR`. |
+| A secret key file of an earlier version (4,032 bytes) | Exit 2. Run `asc keygen` again. |
+| `asc verify` reads a statement that names no module, a statement from a development build, or a signed file that is not a statement or a rule pack | Exit 1: not accepted, also when the signature is valid. |
+| The scan cannot read part of its scope, or cannot certify it | Exit 2. Never "clean". |
+
+### What the scan cannot see
+
 - This is a static scan of files. It finds use that is visible in text. It does not see
   cryptography that a program selects at run time, and it does not see inside a compiled binary or
-  an archive.
+  an archive. It does not watch network traffic or a running process.
+- A directive that is absent gives no finding. A file scan does not know the defaults of a server.
+- Only Python has a syntax-tree scan. The other languages use patterns.
 - Patterns give false positives. A finding has a confidence: `high` for live code and parsed files,
   `low` for a match in a comment, a string of prose or a document.
+- **Measured precision.** On 2026-12-08 the maintainers scanned 35 of their own repositories with
+  this version and reviewed each worklist finding against its source line. AI review agents
+  made the labels, and a maintainer has not checked each label. Of 145 high-confidence findings, 106
+  were real (73 percent). By kind: certificates, keys and requests 38 of 38, settings 11 of 11,
+  source code 57 of 96 (59 percent). Of 89 low-confidence findings, 1 was real, a key file. The
+  false findings in source code were comments, docstrings, message strings, test code and dead
+  code. Two judgement calls change the high-confidence figure. If dead code counts as real, it
+  is 81 percent. If repeated findings on one line count once, it is 71.5 percent. No
+  measurement exists on code of other organizations.
+- **Large trees.** A working tree with build output and model files can take longer than a CI
+  job allows. On 2026-12-08 a 57 GB working tree did not finish in 5 minutes. Its committed
+  source (153 MB) took 113 seconds. Exclude build output, or scan an export of the committed
+  source.
 - The tool ignores its own output files in a scanned tree (reports, the baseline, the dashboard
   build, the migration plan). It lists each skipped file. It accepts a report only when each path in
   it names a file in the scanned tree. A report that you copied from another machine or another
@@ -331,9 +422,21 @@ or with a pattern that cannot run, gives exit 2.
   speak for. It is the same block as the signed attestation. The key `unreadable` lists each path
   that the scan could not read, up to 1,000 paths. A result file of an earlier build has a `scope`
   key in place of `coverage`: the tool does not accept it as its own output, and it scans the file.
-- Only Python has a syntax-tree scan.
 - A file with a name that ends in `.pack.sh` is not scanned.
-- The tool is in beta. Report a wrong or missing finding as an issue.
+
+### What the output is not
+
+- **Not an assessment.** A `--framework` row says that an inventory is evidence for a control. It
+  does not say that the control is met.
+- **Not a check of your modules.** The scan finds algorithms. It does not check if your code uses
+  a validated module. "Use validated cryptography" needs a certificate that the scan cannot see.
+- **Not a CNSA 2.0 result.** The tool counts ML-KEM-768, ML-DSA-65, SLH-DSA and hybrid key exchange
+  as quantum-safe. CNSA 2.0 does not approve those parameter sets.
+- **Not "ready" outside the scope.** `quantum_ready: true` speaks for the covered scope only.
+- **Not a date for a quantum computer.** The risk score uses migration deadlines and two assumptions
+  of the tool (10 years of data lifetime, 5 years of migration).
+
+The tool is in beta. Report a wrong or missing finding as an issue.
 
 ## More
 

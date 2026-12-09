@@ -46,6 +46,9 @@ Note for asclepius: the tool reports ML-KEM-768, ML-DSA-65, SLH-DSA and hybrid k
 quantum-safe. Those are not CNSA 2.0 parameter sets. For this reason no screen of the tool calls its
 post-quantum share a "CNSA 2.0" share.
 
+The signer of asclepius also uses ML-DSA-65. A signed statement of asclepius is not a CNSA 2.0
+signature. See [cmvp-5581-go-cryptographic-module.md](cmvp-5581-go-cryptographic-module.md).
+
 ## Ids in the code
 
 The table writes "AES" with "256-bit keys". The id `AES-256` in `frameworks.py` is composed from the

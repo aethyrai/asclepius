@@ -13,6 +13,7 @@ Version 0.2.0 is a beta. This page lists what is not built. Each item is a good 
 | Network observations | A file scan does not know what a server negotiates. | Read a capture or a scanner export, and reconcile it with the CBOM. No live probe by default. |
 | A hint for module validation (FIPS 140) | The rule "use validated cryptography" needs a certificate. The tool sees algorithm names only. | Compare the dependency list with a copy of the NIST CMVP list. A hint, not proof. |
 | Automatic code changes | The tool writes a plan and example code. It does not edit source. | A separate, opt-in tool. |
+| A CNSA 2.0 signature | The signer uses ML-DSA-65. CNSA 2.0 approves ML-DSA-87 only. | The record of certificate #5581 lists ML-DSA-65 as the parameter set. An ML-DSA-87 signer inside a certificate needs a module certificate that lists ML-DSA-87. |
 | CNSA 2.0 share | The dashboard shows a post-quantum share. CNSA 2.0 approves fewer parameter sets. | Count only ML-KEM-1024 and ML-DSA-87 for a CNSA figure. |
 | Speed of the embedded-key pass | The search for a key inside a text file runs in Python. | Move the first filter into the Rust module. |
 

@@ -20,6 +20,10 @@ built from the certified source archive. The program refuses to work when FIPS 1
 certificate holds on a tested or vendor-affirmed operational environment. asclepius does not examine
 your environment.
 
+A signature proves that the files did not change. It does not prove that the scan is complete, and
+it is not a CNSA 2.0 signature. Read the section "Limits" of the repository README before you rely
+on a result.
+
 The package has the signer program for Linux on x86-64, Linux on ARM64 and macOS 13 or later on
 Apple silicon.
 On another platform a scan works, and the signing commands give one line and exit 2.
