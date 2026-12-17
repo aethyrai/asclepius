@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-## Unreleased
-
 - **An undersized classical key is quantum-vulnerable.** In 0.2.1 an RSA-1024, DSA-1024, DH-512 or
   secp192r1 key was "weakened". Then `--fail-on-vulnerable` passed, and `asc attest` signed
   `quantum_ready: true` for a tree with that key. Shor's algorithm breaks these keys at every size.
@@ -25,6 +23,14 @@
   The rule is per file: a file scan does not know which server block a client reaches.
 - **The Postfix group list is read.** `tls_eecdh_auto_curves` and other `*tls*_curves` settings give
   one finding for each group.
+- **A settings directive after a block brace is read.** In 0.2.1,
+  `server { ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384; }` on one line gave no finding and no scope
+  entry: the reader saw one statement that started with `server`. The same happened to a directive
+  after another directive on the same line (`listen 443 ssl; ssl_ciphers …;`).
+  Technical: in a TLS settings file a block brace splits a line into statements, and a line splits at
+  each `;` when one of its parts is an nginx `ssl_*` directive. A brace inside a template or a variable
+  (`{{ x }}`, `{% x %}`, `${X}`, `%{X}`, `<% x %>`) stays in the value, and Apache `%{X}` counts as a
+  template.
 
 
 ## 0.2.1 (beta)

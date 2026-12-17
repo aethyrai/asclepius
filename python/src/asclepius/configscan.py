@@ -39,7 +39,10 @@ from .packs import Pack
 _STATUS_ORDER = ("safe", "vulnerable", "weakened", "selector", "neutral")
 _SELECTOR_NOTE = "selector: expands to classical key exchange"
 # A directive value that a template engine fills in (Jinja, ERB, shell/envsubst, nginx variable).
-_TEMPLATE = re.compile(r"\{\{|\{%|<%|\$\{|\$[A-Za-z_]")
+_TEMPLATE = re.compile(r"\{\{|\{%|<%|\$\{|%\{|\$[A-Za-z_]")
+# A template expression or a variable whose braces are part of the value, not a block. An expression
+# that does not close on the line runs to the end of the line.
+_TEMPLATE_SPAN = re.compile(r"\{\{.*?(?:\}\}|$)|\{%.*?(?:%\}|$)|<%.*?(?:%>|$)|[$%]\{[^}]*(?:\}|$)")
 # A file with one of these extensions is code, data or a document — never an sshd settings file,
 # whatever its name (`ssh_config.py`, `ssh-config-notes.md`).
 _NOT_SETTINGS_EXTS = engine._SOURCE_EXTS | engine._DOC_EXTS | frozenset(
@@ -444,42 +447,85 @@ def _nginx_open(code: str) -> bool:
     return bool(first) and _NGINX.match(first[0].lower()) is not None and "=" not in code and ";" not in code
 
 
-def _statements(lines: list[str], result: ConfigScan):
+def _nginx_part(part: str) -> bool:
+    """True when `part` (text between two `;`) is an nginx ssl directive."""
+    first = part.split(None, 1)
+    return bool(first) and _NGINX.match(first[0].lower()) is not None and "=" not in part
+
+
+def _block_split(code: str) -> list[str]:
+    """`code` cut at each block brace: `server { ssl_ciphers X; }` -> `server `, ` ssl_ciphers X; `, ` `.
+    A brace inside a template expression or a variable stays in the value."""
+    if "{" not in code and "}" not in code:
+        return [code]
+    spans = [m.span() for m in _TEMPLATE_SPAN.finditer(code)]
+    out, start = [], 0
+    for k, ch in enumerate(code):
+        if ch in "{}" and not any(a <= k < b for a, b in spans):
+            out.append(code[start:k])
+            start = k + 1
+    out.append(code[start:])
+    return out
+
+
+def _entries(lines: list[str], braces: bool):
+    """(line number, text, kind) for each physical line, and for each block part of a line when
+    `braces`. kind: "long" (over the line limit), "suppressed" (a `pq-allow` line, its code part),
+    "comment" (its comment part), "blank", "code"."""
+    for lineno, raw in enumerate(lines, 1):
+        if len(raw) > engine._MAX_LINE:
+            yield lineno, raw, "long"
+        elif engine._line_is_suppressed(raw):
+            yield lineno, raw.partition("#")[0], "suppressed"
+        else:
+            code, _hash, comment = raw.partition("#")
+            if not code.strip():
+                yield lineno, comment, "comment" if comment.strip() else "blank"
+                continue
+            for part in (_block_split(code) if braces else [code]):
+                yield lineno, part, "code" if part.strip() else "blank"
+
+
+def _statements(lines: list[str], result: ConfigScan, braces: bool = False):
     """Yield (first line number, text, line numbers, is_comment) for each logical statement.
 
     Joins a `\\` continuation and an nginx value that runs over several lines up to its `;`.
-    Splits an nginx line that holds several `;`-terminated directives."""
-    i, n = 0, len(lines)
+    Splits a line that holds several `;`-terminated nginx directives, and, when `braces`, a line at
+    each block brace (`server { ssl_ciphers X; }`)."""
+    entries = list(_entries(lines, braces))
+    i, n = 0, len(entries)
     while i < n:
-        raw, lineno = lines[i], i + 1
+        lineno, code, kind = entries[i]
         i += 1
-        if len(raw) > engine._MAX_LINE:
+        if kind == "long":
             result.skipped_long_lines += 1
             continue
-        if engine._line_is_suppressed(raw):
-            yield lineno, raw.partition("#")[0], [lineno], None      # None: a suppressed line
+        if kind == "suppressed":
+            yield lineno, code, [lineno], None      # None: a suppressed line
             continue
-        code, _hash, comment = raw.partition("#")
-        if not code.strip():
-            if comment.strip():
-                yield lineno, comment, [lineno], True
+        if kind == "comment":
+            yield lineno, code, [lineno], True
+            continue
+        if kind == "blank":
             continue
         nums = [lineno]
         joined = code
         want_semicolon = _nginx_open(code)
         j = i
-        while j < n and len(nums) < _MAX_JOIN and len(lines[j]) <= engine._MAX_LINE and (
+        while j < n and len(nums) < _MAX_JOIN and entries[j][2] != "long" and (
                 joined.rstrip().endswith("\\") or (want_semicolon and ";" not in joined)):
-            joined = joined.rstrip().rstrip("\\") + " " + lines[j].partition("#")[0]
-            nums.append(j + 1)
+            nxt_line, nxt, nxt_kind = entries[j]
+            joined = joined.rstrip().rstrip("\\") + " " + (nxt if nxt_kind in ("code", "suppressed") else "")
+            if nxt_line != nums[-1]:
+                nums.append(nxt_line)
             j += 1
         if want_semicolon and ";" not in joined:
             joined, nums = code, [lineno]        # no `;` within the limit: not an nginx value after all
         else:
             i = j
-        first = joined.split(None, 1)[0].lower()
-        if _NGINX.match(first) and "=" not in joined.split(";", 1)[0]:
-            for part in joined.split(";"):
+        parts = joined.split(";")
+        if any(_nginx_part(part) for part in parts):
+            for part in parts:
                 if part.strip():
                     yield lineno, part, nums, False
         else:
@@ -489,7 +535,7 @@ def _statements(lines: list[str], result: ConfigScan):
 def _scan_text(col: _Collector, text: str, full: str, kind: str, openssl_file: bool) -> None:
     parse = _ssh_statement if kind == "ssh" else _tls_statement
     start, col.no_tls13 = len(col.r.findings), []
-    for lineno, statement, nums, is_comment in _statements(text.splitlines(), col.r):
+    for lineno, statement, nums, is_comment in _statements(text.splitlines(), col.r, braces=kind == "tls"):
         loc = f"{full}:{lineno}"
         if is_comment is None:
             # a `pq-allow` line: report nothing, but record it when it HIDES a finding
