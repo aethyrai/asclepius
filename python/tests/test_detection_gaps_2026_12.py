@@ -38,7 +38,7 @@ def _deps(tmp_path, name: str, text: str) -> set[str]:
     ("key = RSA.import_key(open('k.pem').read())", "rsa"),
     ("key = RSA.importKey(data)", "rsa"),
     ("cipher = PKCS1_OAEP.new(key)", "rsa"),
-    ("signer = pkcs1_15.new(key)", "rsa"),
+    ("signer = pkcs1_15.new(key)", "rsa-signature"),
     ("from Crypto.Cipher import PKCS1_v1_5", "rsa"),
     ("from Crypto.PublicKey import DSA", "dsa"),
     ("signer = DSS.new(key, 'fips-186-3')", "dsa"),
@@ -128,7 +128,7 @@ def test_code_and_firmware_signing(tmp_path, line):
     assert _rules(tmp_path, "release.sh", line + "\n").get("code-signing") == "quantum-vulnerable"
 
 
-def test_code_signing_advice_names_the_cnsa_algorithms():
+def test_code_signing_advice_names_the_post_quantum_algorithms():
     [rule] = [r for r in PACK.crypto_rules if r.id == "code-signing"]
     assert "LMS" in rule.advice and "XMSS" in rule.advice and "ML-DSA" in rule.advice
 

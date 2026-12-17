@@ -30,6 +30,7 @@ crypto_indicators:          # patterns for source and text files
     status: vulnerable      # vulnerable | weakened | safe
     advice: "replace with the ML-KEM wrapper"
     file_globs: ["*.py"]    # optional
+    role: key-establishment # optional: signature | key-establishment
     patterns:
       - 'legacy_crypto\.rsa_encrypt\('
 
@@ -40,6 +41,10 @@ config_algorithms:          # names in SSH and TLS settings files
   ssh:
     vulnerable: ["example-kex@example.org"]
 ```
+
+`role` says which use each pattern of the rule names. A signature has the later migration deadline
+(2031) and the target ML-DSA. Key establishment has 2030 and the target ML-KEM. Leave `role` out when
+the rule mixes the two uses: the exposure score then takes key establishment, the worse case.
 
 ## Rules for a pattern
 

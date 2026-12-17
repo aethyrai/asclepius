@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The exposure role comes from the use that the scan saw.** In 0.2.1
+  `Signature.getInstance("SHA256withRSA")` and an Ed25519 key generator got the key-establishment
+  deadline (2030), because one rule held both signatures and key exchange. They now get the signature
+  deadline (2031) and the target ML-DSA. A key agreement (X25519, ECDH, DH) keeps 2030 and ML-KEM.
+  Technical: a pack rule has an optional `role` (`signature` or `key-establishment`), and the
+  finding carries it on the pattern, native and syntax-tree paths. Three rules are split by use:
+  `rsa-signature`, `ecdsa` and `eddsa`. The `curve25519` rule is now X25519 and X448 only.
+  **Check your policy file:** an ignore rule that matches the old text of these rules
+  ("Curve25519 family — …", "Elliptic-curve crypto (ECDSA/ECDH/EC …") no longer matches.
+- **A long-lived certificate is not called "harvest-now-decrypt-later".** That attack is on recorded
+  encrypted data. A certificate valid past 2030 now says "still trusted after the migration
+  deadline": a long-lived key is a forgery risk while it is trusted.
+
 - **More classical cryptography is found.** Each line below gave no finding in 0.2.1.
   - pycryptodome: `from Crypto.PublicKey import RSA`, `RSA.import_key`, `PKCS1_OAEP`, `pkcs1_15`,
     `DSA`, `DSS.new`, `ECC.generate`. Java `KeyAgreement.getInstance("XDH")`.

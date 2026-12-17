@@ -1,7 +1,7 @@
 {
   "cbom": {
     "file": "attestation.cbom.json",
-    "sha256": "sha256:a505166407219d2b70fe738096cf4b4e085cd32885bc4d8a49dec41a2147189c"
+    "sha256": "sha256:789cbaeb3c9bc89c443f9a25ca8463aaca8346b29fdf2300a8b5edab4ac39d2a"
   },
   "controls": [
     {
@@ -175,28 +175,28 @@
     },
     {
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "exposure": {
-        "exposure_years": 11,
-        "role": "key-establishment"
+        "exposure_years": 10,
+        "role": "signature"
       },
       "location": "firmware-signing/ota.py:2"
     },
     {
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "exposure": {
-        "exposure_years": 11,
-        "role": "key-establishment"
+        "exposure_years": 10,
+        "role": "signature"
       },
       "location": "device-identity/attest.go:2"
     },
     {
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "exposure": {
-        "exposure_years": 11,
-        "role": "key-establishment"
+        "exposure_years": 10,
+        "role": "signature"
       },
       "location": "device-identity/attest.go:4"
     },
@@ -277,7 +277,7 @@
   "pack": {
     "id": "pq-readiness",
     "published": "2026-12-07",
-    "sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4"
+    "sha256": "sha256:69de749ae2950b413015f9b06467d7822a5f491857379ee379568273fc524dad"
   },
   "plan_sections": [
     "A system prioritization strategy with risk-based justification",
@@ -312,7 +312,7 @@
   "schema_version": "3",
   "signer": {
     "algorithm": "ML-DSA-65",
-    "key_id": "sha256:c1a3effe8fb9ecf1",
+    "key_id": "sha256:0b273351ae6a1bae",
     "module": {
       "build": "v1.26.0-cd900eea",
       "certificate": "CMVP #5581",
@@ -335,7 +335,7 @@
     "quantum_vulnerable": 4,
     "quantum_weakened": 3
   },
-  "timestamp": "2026-12-17T17:50:40Z",
+  "timestamp": "2026-12-17T18:00:07Z",
   "tool": "asclepius",
   "type": "pq-readiness-attestation",
   "version": "0.2.1"

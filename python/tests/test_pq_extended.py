@@ -174,7 +174,7 @@ def test_gemfile(tmp_path):
 # --- more languages in source rules -----------------------------------------
 @pytest.mark.parametrize("fn,src,expect", [
     ("App.cs", "var r = new RSACryptoServiceProvider(2048);", "RSA"),
-    ("App.cs", "var e = ECDsa.Create();", "Elliptic-curve"),
+    ("App.cs", "var e = ECDsa.Create();", "ECDSA"),
     ("App.cs", "var c = new TripleDESCryptoServiceProvider();", "symmetric"),
     ("lib.rs", "use rsa::RsaPrivateKey;", "RSA"),
     ("lib.rs", "let k = p256::ecdsa::SigningKey::random(&mut rng);", "Elliptic-curve"),
@@ -191,7 +191,7 @@ def test_language_patterns(tmp_path, fn, src, expect):
     # PQ-readiness recall: real-world idioms that were false negatives until pass 9. A miss here =
     # a repo wrongly told it's "PQ-ready", so the migration plan is incomplete.
     ("a.js", 'crypto.subtle.generateKey({name:"RSA-OAEP", modulusLength:2048}, true, ["sign"])', "RSA"),
-    ("a.js", 'crypto.subtle.sign({name:"ECDSA", hash:"SHA-256"}, k, d)', "Elliptic-curve"),
+    ("a.js", 'crypto.subtle.sign({name:"ECDSA", hash:"SHA-256"}, k, d)', "ECDSA"),
     ("p.py", 'jwt.encode(payload, key, algorithm="RS256")', "JWT"),
     ("p.py", 'jwt.decode(tok, key, algorithms=["ES384"])', "JWT"),
     ("h.c", "EC_KEY_generate_key(eckey);", "Elliptic-curve"),
@@ -199,7 +199,7 @@ def test_language_patterns(tmp_path, fn, src, expect):
     ("hsm.c", "m.mechanism = CKM_EC_KEY_PAIR_GEN;", "Elliptic-curve"),
     ("hsm.c", "m.mechanism = CKM_DSA_KEY_PAIR_GEN;", "DSA"),
     ("App.cs", "using (var rsa = new RSACng()) { }", "RSA"),
-    ("App.cs", "var k = CngKey.Create(CngAlgorithm.ECDsaP256);", "Elliptic-curve"),
+    ("App.cs", "var k = CngKey.Create(CngAlgorithm.ECDsaP256);", "ECDSA"),
     ("svc.ex", ":crypto.generate_key(:rsa, {2048, 65537})", "RSA"),
     ("svc.ex", ":crypto.generate_key(:dss, params)", "DSA"),
 ])
@@ -236,7 +236,7 @@ def test_ecdsa_dotnet_not_misclassified_as_dsa(tmp_path):
     # regression: case-insensitive `DSA.Create` must not match `ECDsa.Create`
     (tmp_path / "App.cs").write_text("var e = ECDsa.Create();\n")
     details = [f.detail for f in _scan(tmp_path)]
-    assert any("Elliptic-curve" in d for d in details)
+    assert any(d.startswith("ECDSA") for d in details)
     assert not any("DSA signatures" in d for d in details)
 
 
@@ -280,18 +280,20 @@ def test_cert_reports_signature_algorithm(tmp_path):
     assert "signed with" in f.detail and "RSA" in f.detail
 
 
-def test_cert_long_validity_flags_harvest_now(tmp_path):
+def test_cert_long_validity_flags_the_deadline(tmp_path):
+    """A long-lived key stays trusted after the deadline: a forgery risk, not harvest-now-decrypt-later."""
     pytest.importorskip("cryptography")
     _self_signed(tmp_path, "longlived", 2035)
     f = engine.scan_certificates([str(tmp_path)])[0]
-    assert "harvest-now-decrypt-later" in f.detail
+    assert "still trusted after the migration deadline" in f.detail
+    assert "harvest-now-decrypt-later" not in f.detail
 
 
 def test_cert_short_validity_no_horizon_note(tmp_path):
     pytest.importorskip("cryptography")
     _self_signed(tmp_path, "shortlived", 2026)
     f = engine.scan_certificates([str(tmp_path)])[0]
-    assert "harvest-now-decrypt-later" not in f.detail
+    assert "migration deadline" not in f.detail
 
 
 def test_pkcs12_keystore_parsed(tmp_path):

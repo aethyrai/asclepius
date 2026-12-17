@@ -21,8 +21,7 @@ crypto_indicators:
       - 'rsa\.generate_private_key'
       - 'RSA\.generate'
       - 'crypto/rsa'
-      - 'getInstance\("[^"]*RSA'
-      - 'sha\d*with(rsa)'
+      - 'getInstance\("RSA["/]'                                           # Java Cipher / KeyPairGenerator / KeyFactory
       - 'RSA_generate_key|EVP_PKEY_RSA'
       - 'BEGIN RSA PRIVATE KEY'
       - 'RSACryptoServiceProvider|RSA\.Create|RSAParameters|RSAOpenSsl|RSACng'  # .NET (incl. CNG)
@@ -31,42 +30,39 @@ crypto_indicators:
       - 'OpenSSL::PKey::RSA'                                              # Ruby
       - 'OPENSSL_KEYTYPE_RSA'                                             # PHP
       - 'kSecAttrKeyTypeRSA'                                              # Swift / Apple Security
-      - 'RSA-OAEP|RSA-PSS|RSASSA-PKCS1'                                   # WebCrypto / SubtleCrypto
+      - 'RSA-OAEP'                                                        # WebCrypto encryption
       - 'CKM_RSA'                                                         # PKCS#11 / HSM mechanism
       - 'crypto\.generate_key\(\s*:rsa'                                   # Erlang / Elixir
       - 'generateKeyPair(Sync)?\(\s*[''"]rsa'                            # Node.js crypto (rsa, rsa-pss)
       - '\b(public|private)(En|De)crypt\('                                # Node.js crypto RSA encryption
       - 'createSign\(|createVerify\('                                    # Node.js crypto (RSA/ECDSA/DSA keys)
       - 'key_type\s*[=:]\s*[''"]?(?-i:rsa)\b'                           # Vault PKI (lower case; Azure is the cloud-kms rule)
-      - '(?:\b|_)(?:PKCS_RSA_(?:PSS_)?SHA\d+|RSA_PKCS1_(?:\d+_\d+_)?SHA\d+|RSA_PSS_(?:\d+_\d+_)?SHA\d+)(?:\b|_)'  # Rust ring / rcgen / rustls-webpki
       - '\bfrom\s+Crypto(?:dome)?\.PublicKey\s+import\b[^#\n]*\bRSA\b'                     # pycryptodome
       - '\bRSA\.(?:import_?key|importKey|construct)\('                       # pycryptodome
-      - '\bPKCS1_(?:OAEP|v1_5)\b|\bpkcs1_15\.new\('                         # pycryptodome
+      - '\bPKCS1_(?:OAEP|v1_5)\b'                                              # pycryptodome
       - '^\s*algorithm\s*=\s*"RSA"'                                         # Terraform tls provider
       - '\bkey_algorithm\s*=\s*"RSA_\d+"'                                    # AWS ACM certificate
       - '^\s*algorithm:\s*[''"]?RSA[''"]?\s*$'                                 # cert-manager privateKey
 
   - id: ecc
-    name: Elliptic-curve crypto (ECDSA/ECDH/EC — Shor-breakable)
+    name: Elliptic-curve crypto (ECDH/EC keys — Shor-breakable)
     status: vulnerable
     advice: "use ML-KEM / ML-DSA"
     patterns:
       - 'ec\.generate_private_key'
-      - '(?:\b|_)(?:ecdsa|ecdh)(?:\b|_)'                                 # incl. PKCS_ECDSA_P256_SHA256, ECDH_P256
-      - 'crypto/ecdsa|crypto/elliptic'
+      - '(?:\b|_)ecdh(?:\b|_)'                                           # incl. ECDH_P256
+      - 'crypto/elliptic|crypto/ecdh'
       - 'EC_KEY_new|EC_KEY_generate_key|EVP_PKEY_EC'                      # OpenSSL low-level
       - 'secp(192|224|256|384|521)[kr]1|prime(192|256)v1|brainpoolP\d+(r|t)1|nistp(256|384|521)'
-      - 'getInstance\("[^"]*EC(DSA)?'
-      - 'sha\d*with(ecdsa)'
+      - 'getInstance\("EC"'                                              # Java KeyPairGenerator / KeyFactory
       - 'BEGIN EC PRIVATE KEY'
-      - '\bECDsa\w*|ECDiffieHellman|CngAlgorithm\.ECD'                    # .NET (ECDsa/ECDsaCng/ECDsaP256/CngKey)
-      - '\b(p256|p384|p521|k256|ecdsa|elliptic_curve)::'                  # Rust (RustCrypto)
+      - 'ECDiffieHellman|CngAlgorithm\.ECDiffieHellman'                   # .NET key agreement
+      - '\b(p256|p384|p521|k256|elliptic_curve)::'                        # Rust (RustCrypto)
       - 'OpenSSL::PKey::EC'                                               # Ruby
       - 'OPENSSL_KEYTYPE_EC'                                              # PHP
-      - 'kSecAttrKeyTypeEC(SECPrimeRandom)?|\bP(256|384|521)\.(Signing|KeyAgreement)'  # Swift CryptoKit
-      - 'CKM_EC[C_]|CKM_ECDSA'                                            # PKCS#11 / HSM mechanism
+      - 'kSecAttrKeyTypeEC(SECPrimeRandom)?|\bP(256|384|521)\.KeyAgreement'  # Swift CryptoKit
+      - 'CKM_EC[C_]'                                                      # PKCS#11 / HSM mechanism
       - 'generateKeyPair(Sync)?\(\s*[''"]ec[''"]'                         # Node.js crypto
-      - '\bschnorr|bip-?340'                                              # Schnorr over secp256k1 (Nostr, Bitcoin)
       - 'key_type\s*[=:]\s*[''"]?(?-i:ec)\b'                            # Vault PKI (lower case; Azure is the cloud-kms rule)
       - '\bfrom\s+Crypto(?:dome)?\.PublicKey\s+import\b[^#\n]*\bECC\b'                     # pycryptodome
       - '\bECC\.(?:generate|import_key|construct)\('                           # pycryptodome
@@ -75,19 +71,57 @@ crypto_indicators:
       - '^\s*algorithm:\s*[''"]?ECDSA[''"]?\s*$'                               # cert-manager privateKey
 
   - id: curve25519
-    name: Curve25519 family — Ed25519/X25519 (classical ECC, Shor-breakable)
+    name: X25519 / X448 key agreement (Curve25519, Shor-breakable)
     status: vulnerable
-    advice: "classical despite modern reputation; migrate to ML-DSA / ML-KEM"
+    role: key-establishment
+    advice: "classical despite modern reputation; migrate to ML-KEM (a hybrid X25519MLKEM768 first)"
     patterns:
-      - 'ed25519|ed448|x25519|x448|curve25519|eddsa'
-      - 'nacl\.signing|nacl\.public'
-      - 'crypto/ed25519'
-      - 'EVP_PKEY_ED25519|EVP_PKEY_X25519|NID_X25519'
+      - 'x25519|x448|curve25519'
+      - 'nacl\.public'
+      - 'EVP_PKEY_X25519|NID_X25519'
       - '\bXDH\b'                                                               # Java KeyAgreement
+
+  - id: rsa-signature
+    name: RSA signatures (Shor-breakable)
+    status: vulnerable
+    role: signature
+    advice: "use ML-DSA (FIPS 204)"
+    patterns:
+      - 'sha\d*with(rsa)'
+      - 'RSA-PSS|RSASSA-P(?:KCS1|SS)'                                     # WebCrypto, Java RSASSA-PSS
+      - '(?:\b|_)(?:PKCS_RSA_(?:PSS_)?SHA\d+|RSA_PKCS1_(?:\d+_\d+_)?SHA\d+|RSA_PSS_(?:\d+_\d+_)?SHA\d+)(?:\b|_)'  # Rust ring / rcgen / rustls-webpki
+      - '\bpkcs1_15\.new\('                                               # pycryptodome
+
+  - id: ecdsa
+    name: ECDSA / Schnorr signatures (Shor-breakable)
+    status: vulnerable
+    role: signature
+    advice: "use ML-DSA (FIPS 204)"
+    patterns:
+      - '(?:\b|_)ecdsa(?:\b|_)'                                           # incl. PKCS_ECDSA_P256_SHA256
+      - 'crypto/ecdsa'
+      - 'sha\d*with(ecdsa)'
+      - '\bECDsa\w*|CngAlgorithm\.ECDsa'                                  # .NET (ECDsa/ECDsaCng/ECDsaP256/CngKey)
+      - '\bP(256|384|521)\.Signing'                                       # Swift CryptoKit
+      - 'CKM_ECDSA'                                                       # PKCS#11 / HSM mechanism
+      - '\becdsa::'                                                       # Rust (RustCrypto)
+      - '\bschnorr|bip-?340'                                              # Schnorr over secp256k1 (Nostr, Bitcoin)
+
+  - id: eddsa
+    name: Ed25519 / Ed448 signatures (EdDSA, Shor-breakable)
+    status: vulnerable
+    role: signature
+    advice: "classical despite modern reputation; migrate to ML-DSA (FIPS 204)"
+    patterns:
+      - 'ed25519|ed448|eddsa'
+      - 'nacl\.signing'
+      - 'crypto/ed25519'
+      - 'EVP_PKEY_ED25519|EVP_PKEY_ED448'
 
   - id: diffie-hellman
     name: Diffie-Hellman key exchange (Shor-breakable)
     status: vulnerable
+    role: key-establishment
     advice: "use ML-KEM"
     patterns:
       - 'DiffieHellman'
@@ -104,6 +138,7 @@ crypto_indicators:
   - id: dsa
     name: DSA signatures (Shor-breakable)
     status: vulnerable
+    role: signature
     advice: "use ML-DSA"
     patterns:
       - 'dsa\.generate_private_key'
@@ -123,6 +158,7 @@ crypto_indicators:
   - id: jwt-alg
     name: JWT classical signing algorithm (RS/ES/PS/EdDSA — Shor-breakable)
     status: vulnerable
+    role: signature
     advice: "JWTs signed with RSA/ECDSA/EdDSA are Shor-breakable; plan PQ signing"
     patterns:
       - '"alg"\s*:\s*"(RS|ES|PS)(256|384|512)"'
@@ -133,6 +169,7 @@ crypto_indicators:
   - id: ssh-pubkey
     name: SSH classical public key
     status: vulnerable
+    role: signature
     advice: "ssh-rsa/ecdsa/ed25519 keys are Shor-breakable"
     file_globs: ["*.pub", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2"]
     patterns:
@@ -141,6 +178,7 @@ crypto_indicators:
   - id: ssh-privkey
     name: SSH classical private key (Shor-breakable)
     status: vulnerable
+    role: signature
     advice: "OpenSSH RSA/ECDSA/Ed25519/DSA private keys are Shor-breakable; rotate to PQ when supported"
     file_globs: ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "*_rsa", "*_ecdsa", "*_ed25519"]
     patterns:
@@ -236,6 +274,7 @@ crypto_indicators:
   - id: vpn-ipsec
     name: VPN classical key exchange (IPsec/IKE, OpenVPN, WireGuard)
     status: vulnerable
+    role: key-establishment
     advice: "use a hybrid post-quantum key exchange (IKEv2 with ML-KEM, RFC 9370) where your VPN supports it"
     file_globs: ["*.conf", "*.ovpn", "*.secrets", "*.conf.j2", "*.conf.tmpl", "*.conf.template", "*.conf.erb",
                  "*.ovpn.j2"]
@@ -291,6 +330,7 @@ crypto_indicators:
   - id: iac-tls-policy
     name: Cloud load-balancer TLS policy with classical key exchange
     status: vulnerable
+    role: key-establishment
     advice: "choose a post-quantum (hybrid ML-KEM) TLS policy where the provider offers one"
     patterns:
       - '\bELBSecurityPolicy-[\w.-]+'
@@ -312,6 +352,7 @@ crypto_indicators:
   - id: tls-suite
     name: TLS 1.2 cipher suite with classical key exchange (Shor-breakable)
     status: vulnerable
+    role: key-establishment
     advice: "prefer TLS 1.3 with a hybrid ML-KEM group (X25519MLKEM768)"
     patterns:
       - '\bTLS_(?:ECDHE|DHE|ECDH|DH|RSA|SRP)_\w*WITH_\w+'                      # IANA names (Go, Java, .NET)
@@ -320,6 +361,7 @@ crypto_indicators:
   - id: dnssec
     name: DNSSEC key with a classical algorithm (RSA/ECDSA/EdDSA/DSA)
     status: vulnerable
+    role: signature
     advice: "DNSSEC has no post-quantum algorithm yet: list the zones and their key rollover plan"
     patterns:
       - '\bDNSKEY\s+25[67]\s+3\s+(?:3|5|6|7|8|10|13|14|15|16)\b'
@@ -330,7 +372,8 @@ crypto_indicators:
   - id: code-signing
     name: Code or firmware signing with a classical key
     status: vulnerable
-    advice: "CNSA 2.0 approves LMS or XMSS (SP 800-208) for firmware and software signing, and ML-DSA-87 for any signature; list each signing key and its tool"
+    role: signature
+    advice: "NIST SP 800-208 approves LMS and XMSS for firmware and software signing, and ML-DSA (FIPS 204) for any signature; list each signing key and its tool"
     patterns:
       - '\bcosign\s+(?:sign|sign-blob|attest|attest-blob)\b'
       - '\bsigntool(?:\.exe)?\s+sign\b'
@@ -346,7 +389,7 @@ crypto_indicators:
   - id: pq-stateful-hbs
     name: LMS / HSS / XMSS (post-quantum stateful hash-based signatures, SP 800-208)
     status: safe
-    advice: "post-quantum signatures for firmware and software (CNSA 2.0); keep the signing state safe"
+    advice: "post-quantum signatures for firmware and software (NIST SP 800-208); keep the signing state safe"
     patterns:
       - '\bhss_(?:validate_signature|sign|generate_private_key|load_private_key)\b'
       - '\bxmss(?:mt)?_(?:sign|sign_open|keypair|core_\w+)\b'

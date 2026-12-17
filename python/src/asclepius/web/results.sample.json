@@ -39,39 +39,39 @@
       "target": "codebase",
       "severity": "high",
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "location": "firmware-signing/ota.py:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
       "exposure": {
-        "role": "key-establishment",
-        "exposure_years": 11
+        "role": "signature",
+        "exposure_years": 10
       }
     },
     {
       "target": "codebase",
       "severity": "high",
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "location": "device-identity/attest.go:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
       "exposure": {
-        "role": "key-establishment",
-        "exposure_years": 11
+        "role": "signature",
+        "exposure_years": 10
       }
     },
     {
       "target": "codebase",
       "severity": "high",
       "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
       "location": "device-identity/attest.go:4",
       "pack_id": "pq-readiness",
       "relevance": "source",
       "exposure": {
-        "role": "key-establishment",
-        "exposure_years": 11
+        "role": "signature",
+        "exposure_years": 10
       }
     },
     {
@@ -286,6 +286,6 @@
     "gates": false
   },
   "pack_file": "asclepius/data/packs/pq-readiness.yaml",
-  "pack_sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4",
+  "pack_sha256": "sha256:69de749ae2950b413015f9b06467d7822a5f491857379ee379568273fc524dad",
   "ast_scan": false
 }

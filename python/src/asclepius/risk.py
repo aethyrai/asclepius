@@ -101,7 +101,10 @@ def _settings_role(detail: str) -> str:
 
 def role_for(f: Finding) -> str:
     """Which horizon applies. An algorithm with BOTH uses (RSA, generic ECC) takes the worse case,
-    key establishment: harvest-now-decrypt-later is a confidentiality attack."""
+    key establishment: harvest-now-decrypt-later is a confidentiality attack. A rule that names one
+    use states it in the pack (`role`), and that use wins."""
+    if f.role in (SIGNATURE, KEY_ESTABLISHMENT):
+        return f.role
     if f.detail.startswith(SETTINGS_PREFIXES):
         return _settings_role(f.detail)
     mit = mitigation.mitigation_for(f.detail)

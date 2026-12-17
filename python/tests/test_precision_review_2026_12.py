@@ -32,16 +32,16 @@ def _rules_on(tmp_path, name: str, text: str) -> dict[str, str]:
 
 # --- 1: constant names with underscores ----------------------------------------------------------
 @pytest.mark.parametrize(("line", "rule"), [
-    ("let kp = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;", "ecc"),
-    ("let alg = &signature::ECDSA_P256_SHA256_ASN1_SIGNING;", "ecc"),
+    ("let kp = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;", "ecdsa"),
+    ("let alg = &signature::ECDSA_P256_SHA256_ASN1_SIGNING;", "ecdsa"),
     ("let k = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng)?;", "ecc"),
-    ("params.alg = &rcgen::PKCS_RSA_SHA256;", "rsa"),
-    ("let v = &signature::RSA_PKCS1_2048_8192_SHA256;", "rsa"),
-    ("let s = &signature::RSA_PSS_SHA512;", "rsa"),
+    ("params.alg = &rcgen::PKCS_RSA_SHA256;", "rsa-signature"),
+    ("let v = &signature::RSA_PKCS1_2048_8192_SHA256;", "rsa-signature"),
+    ("let s = &signature::RSA_PSS_SHA512;", "rsa-signature"),
     # a suffix after SHA<n>: `_` is a word character, so a plain word boundary does not end the name
-    ("let v = &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY;", "rsa"),        # ring
-    ("let a = webpki::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS;", "rsa"),                # rustls-webpki
-    ("let a = webpki::RSA_PSS_2048_8192_SHA256_LEGACY_KEY;", "rsa"),                     # rustls-webpki
+    ("let v = &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY;", "rsa-signature"),        # ring
+    ("let a = webpki::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS;", "rsa-signature"),                # rustls-webpki
+    ("let a = webpki::RSA_PSS_2048_8192_SHA256_LEGACY_KEY;", "rsa-signature"),                     # rustls-webpki
 ])
 def test_a_constant_name_with_underscores_is_found(tmp_path, line, rule):
     found = _rules_on(tmp_path, "keys.rs", line + "\n")

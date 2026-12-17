@@ -43,39 +43,39 @@ export const ASC_SAMPLE = {
         "target": "codebase",
         "severity": "high",
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "firmware-signing/ota.py:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
         "target": "codebase",
         "severity": "high",
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "device-identity/attest.go:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
         "target": "codebase",
         "severity": "high",
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "device-identity/attest.go:4",
         "pack_id": "pq-readiness",
         "relevance": "source",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
@@ -290,7 +290,7 @@ export const ASC_SAMPLE = {
       "gates": false
     },
     "pack_file": "asclepius/data/packs/pq-readiness.yaml",
-    "pack_sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4",
+    "pack_sha256": "sha256:69de749ae2950b413015f9b06467d7822a5f491857379ee379568273fc524dad",
     "ast_scan": false
   },
   "attestation": {
@@ -298,7 +298,7 @@ export const ASC_SAMPLE = {
     "tool": "asclepius",
     "version": "0.2.1",
     "type": "pq-readiness-attestation",
-    "timestamp": "2026-12-17T17:50:40Z",
+    "timestamp": "2026-12-17T18:00:07Z",
     "subject": {
       "path": "quantum-estate",
       "files_scanned": 8,
@@ -308,7 +308,7 @@ export const ASC_SAMPLE = {
     "pack": {
       "id": "pq-readiness",
       "published": "2026-12-07",
-      "sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4"
+      "sha256": "sha256:69de749ae2950b413015f9b06467d7822a5f491857379ee379568273fc524dad"
     },
     "quantum_ready": false,
     "coverage": {
@@ -422,29 +422,29 @@ export const ASC_SAMPLE = {
       },
       {
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "firmware-signing/ota.py:2",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "device-identity/attest.go:2",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
         "category": "quantum-vulnerable",
-        "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+        "detail": "ECDSA / Schnorr signatures (Shor-breakable) \u2014 use ML-DSA (FIPS 204)",
         "location": "device-identity/attest.go:4",
         "exposure": {
-          "role": "key-establishment",
-          "exposure_years": 11
+          "role": "signature",
+          "exposure_years": 10
         }
       },
       {
@@ -628,11 +628,11 @@ export const ASC_SAMPLE = {
         "program": "asclepius-signer 0.2.0",
         "platform": "linux/amd64"
       },
-      "key_id": "sha256:c1a3effe8fb9ecf1"
+      "key_id": "sha256:0b273351ae6a1bae"
     },
     "cbom": {
       "file": "attestation.cbom.json",
-      "sha256": "sha256:a505166407219d2b70fe738096cf4b4e085cd32885bc4d8a49dec41a2147189c"
+      "sha256": "sha256:789cbaeb3c9bc89c443f9a25ca8463aaca8346b29fdf2300a8b5edab4ac39d2a"
     }
   }
 };

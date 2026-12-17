@@ -78,6 +78,14 @@
               "type": "string"
             },
             "description": "Optional: only apply this rule to matching filenames."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "signature",
+              "key-establishment"
+            ],
+            "description": "The use that each pattern of the rule names. Omit when the rule mixes signatures and key exchange: the exposure score then takes key establishment."
           }
         }
       }

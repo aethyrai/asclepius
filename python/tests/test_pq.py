@@ -99,7 +99,7 @@ def test_case_insensitive_catches_classname(tmp_path):
         "k = ed25519.Ed25519PrivateKey.generate()\n"
     )
     pack = packs.load_pack(packs.resolve_pack("pq-readiness"))
-    assert any("Curve25519" in f.detail for f in engine.scan_crypto(pack, [str(tmp_path)]))
+    assert any(f.detail.startswith("Ed25519") for f in engine.scan_crypto(pack, [str(tmp_path)]))
 
 
 def test_jwt_alg_detected(tmp_path):

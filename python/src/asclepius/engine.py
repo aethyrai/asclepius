@@ -11,7 +11,7 @@ import json
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -378,6 +378,9 @@ class Finding:
     pack_id: str = ""     # which pack produced it (stamped after the scan)
     confidence: str = "high"  # "high" (parsed key/AST/dependency manifest) | "low" (bare
     #                           regex on a line that may be a comment/string/doc example)
+    # the use that the rule names: "signature" | "key-establishment" | "" (mixed or unknown). Read by
+    # risk.role_for; not an output field (the exposure block states the role) and not part of ==.
+    role: str = field(default="", compare=False)
     # NB: ecosystem/pack_id/confidence participate in the auto-generated __eq__/__hash__.
     # Baseline identity intentionally uses policy.finding_key (category/detail/location), NOT
     # ==, so it is unaffected. Don't dedup findings with set()/== across packs without care.
@@ -652,7 +655,9 @@ def _sig_alg_classical(cert) -> str:
 
 
 def _cert_extra(cert) -> str:
-    """Suffix noting the cert's classical signature algorithm and harvest-now-decrypt-later expiry."""
+    """Suffix noting the cert's classical signature algorithm, and an expiry past the migration
+    deadline. A long-lived key is a forgery risk while it is trusted: not harvest-now-decrypt-later,
+    which is the attack on recorded encrypted data."""
     parts: list[str] = []
     sig = _sig_alg_classical(cert)
     if sig:
@@ -660,7 +665,7 @@ def _cert_extra(cert) -> str:
     try:
         na = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after  # 42+ vs older API
         if na.date() >= _PQ_HORIZON:
-            parts.append(f"valid past {_PQ_HORIZON.year} (harvest-now-decrypt-later)")
+            parts.append(f"valid past {_PQ_HORIZON.year}: still trusted after the migration deadline")
     except Exception:
         pass
     return ("; " + "; ".join(parts)) if parts else ""
@@ -1162,7 +1167,7 @@ def _scan_crypto_py_spans(pack: Pack, roots: list[str], target: str = "codebase"
                         if key not in seen:  # already reported via an overlapping root
                             seen.add(key)
                             records.append((Finding(target, cat, detail, location=f"{full}:{lineno}",
-                                                    confidence=conf), start, end))
+                                                    confidence=conf, role=rule.role), start, end))
                     if per_line and not matched:
                         # no prefilter ran, so "matched only on over-long lines" must be established
                         matched = not any(len(ln) > _MAX_LINE and rx.search(ln) for ln in lines)
@@ -1171,8 +1176,8 @@ def _scan_crypto_py_spans(pack: Pack, roots: list[str], target: str = "codebase"
                         if key not in seen:
                             seen.add(key)
                             # over-long lines are minified/generated code: a mention, not a worklist item
-                            records.append((Finding(target, cat, detail, location=full, confidence="low"),
-                                            -1, -1))
+                            records.append((Finding(target, cat, detail, location=full, confidence="low",
+                                                    role=rule.role), -1, -1))
     return records
 
 
@@ -1258,11 +1263,13 @@ def _scan_crypto_native_spans(pack: Pack, roots: list[str],
     # roots is reported once; the native walk visits each root independently — dedup the same way.
     seen: set[tuple[str, str]] = set()
     spans: list[tuple[Finding, int, int]] = []
+    roles = {rule.id: rule.role for rule in pack.crypto_rules}
     for (rid, cat, detail, loc, start, end, conf) in records:
         if (rid, loc) in seen:
             continue
         seen.add((rid, loc))
-        spans.append((Finding(target, cat, detail, location=loc, confidence=conf), start, end))
+        spans.append((Finding(target, cat, detail, location=loc, confidence=conf, role=roles.get(rid, "")),
+                      start, end))
     # the parallel walk yields records in nondeterministic order; sort for a stable, reproducible scan
     spans.sort(key=lambda t: (t[0].location, t[0].category, t[0].detail, t[1], t[2]))
     return spans, unsupported
@@ -1300,14 +1307,22 @@ def resolve_cert_overlaps(crypto: list[Finding], certs: list[Finding]) -> list[F
 # regex packs that give cross-language reach.
 # Rules the AST scanner implements semantically — in --ast mode these are skipped by the regex
 # pass on *.py (and re-found by AST at high confidence). Everything else still runs via regex.
-AST_RULE_IDS = frozenset({"rsa", "ecc", "curve25519", "dsa", "diffie-hellman", "legacy-hash"})
-_AST_CURVE25519 = ("ed25519", "ed448", "x25519", "x448", "curve25519", "nacl.signing", "nacl.public")
+AST_RULE_IDS = frozenset({"rsa", "rsa-signature", "ecc", "ecdsa", "curve25519", "eddsa", "dsa", "diffie-hellman",
+                          "legacy-hash"})
+_AST_EDDSA = ("ed25519", "ed448", "nacl.signing")
+_AST_CURVE25519 = ("x25519", "x448", "curve25519", "nacl.public")
 
 
 def _ast_rule_for(fqn: str) -> str | None:
     f = fqn.lower()
+    if any(t in f for t in _AST_EDDSA):
+        return "eddsa"
     if any(t in f for t in _AST_CURVE25519):
         return "curve25519"
+    if "pkcs1_15" in f:
+        return "rsa-signature"
+    if "ecdsa" in f:
+        return "ecdsa"
     if "hashlib.md5" in f or "hashlib.sha1" in f:
         return "legacy-hash"
     if re.search(r"(^|\.)rsa(\.|$)", f) or "rsaprivatekey" in f or "rsapublickey" in f:
@@ -1336,7 +1351,7 @@ def _ast_dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
     return ".".join(parts)
 
 
-def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str]], full: str,
+def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str, str]], full: str,
                  target: str) -> list[Finding]:
     try:
         tree = ast.parse(text)
@@ -1382,16 +1397,16 @@ def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str]], full: st
             seen.add((rid, lineno))
             if 0 < lineno <= len(lines) and _line_is_suppressed(lines[lineno - 1]):
                 continue  # honour inline # pq-allow / nopq on the call's own source line
-            name, advice, status = rule_meta[rid]
+            name, advice, status, role = rule_meta[rid]
             cat = _CRYPTO_STATUS_CAT.get(status, "quantum-weakened")
             detail = name + (f" — {advice}" if advice else "")
-            out.append(Finding(target, cat, detail, location=f"{full}:{lineno}", confidence="high"))
+            out.append(Finding(target, cat, detail, location=f"{full}:{lineno}", confidence="high", role=role))
     return out
 
 
 def scan_crypto_ast(pack: Pack, roots: list[str], target: str = "codebase") -> list[Finding]:
     """AST-based crypto detection for *.py files (opt-in --ast). Comment/string-immune, alias-aware."""
-    rule_meta = {r.id: (r.name, r.advice, r.status) for r in pack.crypto_rules}
+    rule_meta = {r.id: (r.name, r.advice, r.status, r.role) for r in pack.crypto_rules}
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
