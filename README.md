@@ -87,6 +87,9 @@ Exit codes:
 | SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, and their templates |
 | Cloud and VPN settings | AWS, Google and Azure key specifications, IPsec, OpenVPN, WireGuard |
 | Dependency manifests | declared dependencies that bring classical cryptography, such as `paramiko` |
+| Infrastructure as code | Terraform `tls_private_key`, AWS ACM key algorithms and load-balancer TLS policies, cert-manager `privateKey.algorithm` |
+| Code and firmware signing | `cosign`, `signtool`, `codesign`, `sbsign`, `osslsigncode`, `jarsigner`, `apksigner`, kernel `sign-file`, `minisign`, `signify` |
+| DNSSEC | `DNSKEY` records, `dnssec-keygen -a`, BIND `.private` key files, Knot `algorithm:` |
 
 It also reports cryptography that is already post-quantum (ML-KEM, ML-DSA, SLH-DSA, hybrid key
 exchange), so that you see progress.

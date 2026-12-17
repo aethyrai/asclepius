@@ -1603,6 +1603,23 @@ def _cargo_names(path: str) -> list[str]:
     return _capped(names)
 
 
+def _composer_names(path: str) -> list[str]:
+    """Package names of `require` and `require-dev` in a composer.json (PHP)."""
+    text = _read_text_capped(path)
+    try:
+        data = json.loads(text) if text is not None else None
+    except ValueError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    names: list[str] = []
+    for key in ("require", "require-dev"):
+        section = data.get(key)
+        if isinstance(section, dict):
+            names.extend(n for n in section if isinstance(n, str))
+    return _capped(names)
+
+
 def _gomod_names(path: str) -> list[str]:
     text = _read_text_capped(path)
     if text is None:
@@ -1690,6 +1707,8 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     eco, names = "cargo", _cargo_names(full)
                 elif low == "go.mod":
                     eco, names = "go", _gomod_names(full)
+                elif low == "composer.json":
+                    eco, names = "composer", _composer_names(full)
                 elif low == "gemfile":
                     eco, names = "rubygems", _gemfile_names(full)
                 elif low == "pom.xml" or low.endswith((".gradle", ".gradle.kts")):
@@ -1700,6 +1719,8 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     continue
                 for name in names:
                     nn = normalize_name(name)
+                    if eco == "go":
+                        nn = re.sub(r"/v\d+$", "", nn)      # github.com/golang-jwt/jwt/v5 is jwt
                     dep = index.get((eco, nn)) or index.get(("", nn))
                     if dep is None:
                         continue

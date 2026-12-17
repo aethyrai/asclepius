@@ -22,7 +22,9 @@ def tree(tmp_path):
 
 
 def test_only_a_marker_that_hides_a_finding_is_listed(tree):
-    assert [s.rsplit("/", 1)[1] for s in engine.suppressed_lines([str(tree)], PACK)] == ["k.py:1"]
+    # the tls-suite pattern also matches the nginx line; the CLI merges this list with the settings
+    # reader's list as a set, so each output counts the line once
+    assert [s.rsplit("/", 1)[1] for s in engine.suppressed_lines([str(tree)], PACK)] == ["k.py:1", "nginx.conf:1"]
     assert len(engine.suppressed_lines([str(tree)])) == 3            # no pack: every marker line
     cs = configscan.scan_configs_detailed(PACK, [str(tree)])
     assert [s.rsplit("/", 1)[1] for s in cs.suppressed] == ["nginx.conf:1"] and cs.findings == []

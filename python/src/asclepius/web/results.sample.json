@@ -286,6 +286,6 @@
     "gates": false
   },
   "pack_file": "asclepius/data/packs/pq-readiness.yaml",
-  "pack_sha256": "sha256:94d43b13ac723635bf18c3d648d509b53839c961545b4daca5d86b2b9e2d66a8",
+  "pack_sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4",
   "ast_scan": false
 }

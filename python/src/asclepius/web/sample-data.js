@@ -290,7 +290,7 @@ export const ASC_SAMPLE = {
       "gates": false
     },
     "pack_file": "asclepius/data/packs/pq-readiness.yaml",
-    "pack_sha256": "sha256:94d43b13ac723635bf18c3d648d509b53839c961545b4daca5d86b2b9e2d66a8",
+    "pack_sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4",
     "ast_scan": false
   },
   "attestation": {
@@ -298,7 +298,7 @@ export const ASC_SAMPLE = {
     "tool": "asclepius",
     "version": "0.2.1",
     "type": "pq-readiness-attestation",
-    "timestamp": "2026-12-17T17:40:45Z",
+    "timestamp": "2026-12-17T17:50:40Z",
     "subject": {
       "path": "quantum-estate",
       "files_scanned": 8,
@@ -308,7 +308,7 @@ export const ASC_SAMPLE = {
     "pack": {
       "id": "pq-readiness",
       "published": "2026-12-07",
-      "sha256": "sha256:94d43b13ac723635bf18c3d648d509b53839c961545b4daca5d86b2b9e2d66a8"
+      "sha256": "sha256:969da4a58d0caecfaf4949eaa3377d2b66b2650182a45a9cb4031f296d60bbe4"
     },
     "quantum_ready": false,
     "coverage": {
@@ -628,11 +628,11 @@ export const ASC_SAMPLE = {
         "program": "asclepius-signer 0.2.0",
         "platform": "linux/amd64"
       },
-      "key_id": "sha256:2af6c18e77cc5e3a"
+      "key_id": "sha256:c1a3effe8fb9ecf1"
     },
     "cbom": {
       "file": "attestation.cbom.json",
-      "sha256": "sha256:e5e80ad47c3e4df0bb9541fa270509a72f4f54fb1776ec2a2bb0cfedf8ba9ad8"
+      "sha256": "sha256:a505166407219d2b70fe738096cf4b4e085cd32885bc4d8a49dec41a2147189c"
     }
   }
 };

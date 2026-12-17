@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **More classical cryptography is found.** Each line below gave no finding in 0.2.1.
+  - pycryptodome: `from Crypto.PublicKey import RSA`, `RSA.import_key`, `PKCS1_OAEP`, `pkcs1_15`,
+    `DSA`, `DSS.new`, `ECC.generate`. Java `KeyAgreement.getInstance("XDH")`.
+  - Infrastructure as code: Terraform `tls_private_key` (`algorithm = "RSA"`, `"ECDSA"`), AWS ACM
+    `key_algorithm = "RSA_2048"`, cert-manager `privateKey.algorithm`, AWS load-balancer TLS policies
+    (a `-PQ-` policy is quantum-safe), an old `min_tls_version` (weakened).
+  - TLS settings in source code: Go `tls.CurveP256`, IANA suite names (`TLS_ECDHE_RSA_WITH_…`) and
+    OpenSSL suite names (`ECDHE-RSA-…`) in Go, Java, .NET and Python. Before, only the AES-128 part of
+    such a name was reported.
+  - DNSSEC keys: `DNSKEY` records, `dnssec-keygen -a`, BIND `.private` files, Knot policies.
+  - Code and firmware signing: `cosign`, `signtool`, `codesign`, `sbsign`, `pesign`, `osslsigncode`,
+    `jarsigner`, `apksigner`, kernel `sign-file`, `minisign`, `signify`. CNSA 2.0 approves LMS or
+    XMSS for firmware and software signing, and ML-DSA-87 for any signature.
+  - LMS, HSS and XMSS (NIST SP 800-208) are post-quantum signatures, and count as progress.
+  - Dependencies: `composer.json` is read (phpseclib, firebase/php-jwt, lcobucci/jwt,
+    web-token/jwt-framework). A Go module with a major version suffix (`…/jwt/v5`) matches its pack
+    entry. New entries: ssh2 (npm), golang-jwt and go-jose (Go), nimbus-jose-jwt and jjwt-impl (Maven).
+
 - **Infrastructure as code is live use, not a mention.** In 0.2.1 a Terraform file was `data` and a
   Kubernetes manifest was `config`, so the dashboard hid them as "mentions in documents, tests and
   configuration", and the migration plan left them out.
