@@ -99,6 +99,13 @@ _OPENSSL = {"cipherstring": ("CipherString", "ciphers"), "ciphersuites": ("Ciphe
 # `key = value` files with names specific enough to read in any settings file (Dovecot, Postfix).
 _DOVECOT = {"ssl_cipher_list": "ciphers", "ssl_cipher_suites": "ciphers", "ssl_min_protocol": "minproto",
             "ssl_curve_list": "groups", "ssl_dh": "dh"}
+# Java security properties (`java.security`, a `*.security` override file). A disabled or legacy list
+# REMOVES names: the line is read (so a source pattern does not flag it) and gives no finding.
+_JAVA = {"jdk.tls.disabledalgorithms": "disabled", "jdk.certpath.disabledalgorithms": "disabled",
+         "jdk.jar.disabledalgorithms": "disabled", "jdk.tls.legacyalgorithms": "disabled",
+         "jdk.security.legacyalgorithms": "disabled", "jdk.tls.namedgroups": "groups",
+         "jdk.tls.client.protocols": "protocols", "jdk.tls.server.protocols": "protocols",
+         "jdk.tls.client.ciphersuites": "ciphers", "jdk.tls.server.ciphersuites": "ciphers"}
 _KV_LINE = re.compile(r"^([A-Za-z_][\w.-]*)\s*=\s*(.*)$")
 _SPLIT_LIST = re.compile(r"[:,\s/]+")
 _DH_LABEL = "finite-field DH parameters"
@@ -269,6 +276,11 @@ class _Collector:
         if self.template(value, loc):
             return
         value = _strip_value(value)
+        if kind == "disabled":
+            # a removal list: read, and not a use. A list that turns TLS 1.3 off excludes it.
+            if directive.lower() == "jdk.tls.disabledalgorithms" and re.search(r"(?i)\btlsv1\.3\b", value):
+                self.exclude_tls13(directive, loc)
+            return
         if kind in ("protocols", "apache-protocols", "minproto", "postfix-protocols"):
             self._check_tls13(kind, directive, value, loc)
         if kind == "sigalgs":
@@ -290,7 +302,7 @@ class _Collector:
             for name in _group_names(value):
                 self.add("tls", "TLS", name, directive, loc)
         elif kind == "protocols":
-            for name in value.split():
+            for name in value.replace(",", " ").split():
                 if not name.startswith("!"):
                     self.add("tls_protocols", "TLS", name.lstrip("+"), directive, loc)
         elif kind == "minproto":
@@ -404,6 +416,8 @@ def _tls_statement(col: _Collector, line: str, loc: str, openssl_file: bool) -> 
     low = name.lower()
     if low in _DOVECOT:
         col.value(_DOVECOT[low], low, value, loc)
+    elif low in _JAVA:
+        col.value(_JAVA[low], name, value, loc)
     elif "tls" in low and low.endswith("cipherlist"):          # Postfix tls_high_cipherlist, …
         col.value("ciphers", low, value, loc)
     elif "tls" in low and low.endswith("_protocols"):          # Postfix smtpd_tls_mandatory_protocols, …
@@ -436,6 +450,8 @@ def _file_kind(dirpath: str, fn: str) -> tuple[str, bool] | None:
         return None                          # code, data or a document that only has a settings-like name
     if parent in _SSH_DIRS or fnmatch.fnmatchcase(low, _SSH_GLOB):
         return "ssh", False
+    if low.endswith(".security"):           # java.security and its override files
+        return "tls", False
     if low.endswith(_TLS_EXTS) or parent in _TLS_DIRS:
         return "tls", low.endswith(".cnf") or "openssl" in low
     return None

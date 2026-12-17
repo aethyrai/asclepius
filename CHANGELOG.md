@@ -31,6 +31,15 @@
   each `;` when one of its parts is an nginx `ssl_*` directive. A brace inside a template or a variable
   (`{{ x }}`, `{% x %}`, `${X}`, `%{X}`, `<% x %>`) stays in the value, and Apache `%{X}` counts as a
   template.
+- **The Java security properties file is read.** In 0.2.1, `jdk.tls.disabledAlgorithms=SSLv3, RC4`
+  in `java.security` gave a finding for RC4, but the line turns RC4 off.
+  Technical: the settings reader reads `java.security` and `*.security`. A disabled or legacy list
+  (`jdk.tls.disabledAlgorithms`, `jdk.certpath.disabledAlgorithms`, `jdk.jar.disabledAlgorithms`,
+  `jdk.tls.legacyAlgorithms`) gives no finding, and a source pattern does not flag its lines.
+  `jdk.tls.namedGroups`, `jdk.tls.client.protocols`, `jdk.tls.server.protocols` and the two
+  `cipherSuites` properties give one finding for each name.
+- **IANA TLS 1.2 suite names are classified.** `TLS_ECDHE_*`, `TLS_DHE_*`, `TLS_RSA_*`, `TLS_ECDH_*`,
+  `TLS_DH_*` and `TLS_SRP_*` are quantum-vulnerable in a settings file. They were unclassified.
 
 
 ## 0.2.1 (beta)

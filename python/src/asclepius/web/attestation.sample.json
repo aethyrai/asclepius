@@ -1,7 +1,7 @@
 {
   "cbom": {
     "file": "attestation.cbom.json",
-    "sha256": "sha256:b090cea499f06571eb14956a5fe5c9f0edc8694ed269b50a07eea9f5a5b28e73"
+    "sha256": "sha256:e5e80ad47c3e4df0bb9541fa270509a72f4f54fb1776ec2a2bb0cfedf8ba9ad8"
   },
   "controls": [
     {
@@ -156,6 +156,33 @@
   },
   "findings": [
     {
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "telemetry/atrest.py:2"
+    },
+    {
+      "category": "quantum-vulnerable",
+      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "tls-ingress/terminator.py:2"
+    },
+    {
+      "category": "quantum-vulnerable",
+      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
+      "exposure": {
+        "exposure_years": 11,
+        "role": "key-establishment"
+      },
+      "location": "firmware-signing/ota.py:2"
+    },
+    {
       "category": "quantum-vulnerable",
       "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
       "exposure": {
@@ -172,51 +199,6 @@
         "role": "key-establishment"
       },
       "location": "device-identity/attest.go:4"
-    },
-    {
-      "category": "quantum-vulnerable",
-      "detail": "Elliptic-curve crypto (ECDSA/ECDH/EC \u2014 Shor-breakable) \u2014 use ML-KEM / ML-DSA",
-      "exposure": {
-        "exposure_years": 11,
-        "role": "key-establishment"
-      },
-      "location": "firmware-signing/ota.py:2"
-    },
-    {
-      "category": "quantum-weakened",
-      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
-      "exposure": {
-        "exposure_years": null,
-        "role": "unknown"
-      },
-      "location": "legacy-vpn/tunnel.c:1"
-    },
-    {
-      "category": "quantum-weakened",
-      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
-      "exposure": {
-        "exposure_years": null,
-        "role": "unknown"
-      },
-      "location": "legacy-vpn/tunnel.c:2"
-    },
-    {
-      "category": "quantum-safe",
-      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
-      "exposure": {
-        "exposure_years": null,
-        "role": "unknown"
-      },
-      "location": "pqc-migrated/backup.rs:1"
-    },
-    {
-      "category": "quantum-safe",
-      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
-      "exposure": {
-        "exposure_years": null,
-        "role": "unknown"
-      },
-      "location": "pqc-migrated/backup.rs:2"
     },
     {
       "category": "quantum-safe",
@@ -237,22 +219,40 @@
       "location": "pqc-migrated/kex.py:2"
     },
     {
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/backup.rs:1"
+    },
+    {
+      "category": "quantum-safe",
+      "detail": "SLH-DSA / SPHINCS+ (post-quantum hash-based signatures, FIPS 205) \u2014 post-quantum stateless hash-based signatures",
+      "exposure": {
+        "exposure_years": null,
+        "role": "unknown"
+      },
+      "location": "pqc-migrated/backup.rs:2"
+    },
+    {
       "category": "quantum-weakened",
       "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
       "exposure": {
         "exposure_years": null,
         "role": "unknown"
       },
-      "location": "telemetry/atrest.py:2"
+      "location": "legacy-vpn/tunnel.c:1"
     },
     {
-      "category": "quantum-vulnerable",
-      "detail": "RSA (Shor-breakable) \u2014 use ML-KEM for key exchange, ML-DSA for signatures",
+      "category": "quantum-weakened",
+      "detail": "Weak/legacy symmetric ciphers (DES/3DES/RC4; AES-128 is Grover-weakened) \u2014 use AES-256-GCM; remove DES/3DES/RC4",
       "exposure": {
-        "exposure_years": 11,
-        "role": "key-establishment"
+        "exposure_years": null,
+        "role": "unknown"
       },
-      "location": "tls-ingress/terminator.py:2"
+      "location": "legacy-vpn/tunnel.c:2"
     },
     {
       "category": "quantum-dependency",
@@ -277,7 +277,7 @@
   "pack": {
     "id": "pq-readiness",
     "published": "2026-12-07",
-    "sha256": "sha256:3e43fe8656d8ae96a48126dce745e0b7fe635f512fa4aff6d91bc563729a0238"
+    "sha256": "sha256:94d43b13ac723635bf18c3d648d509b53839c961545b4daca5d86b2b9e2d66a8"
   },
   "plan_sections": [
     "A system prioritization strategy with risk-based justification",
@@ -312,7 +312,7 @@
   "schema_version": "3",
   "signer": {
     "algorithm": "ML-DSA-65",
-    "key_id": "sha256:cf12367704de9275",
+    "key_id": "sha256:2af6c18e77cc5e3a",
     "module": {
       "build": "v1.26.0-cd900eea",
       "certificate": "CMVP #5581",
@@ -335,8 +335,8 @@
     "quantum_vulnerable": 4,
     "quantum_weakened": 3
   },
-  "timestamp": "2026-12-09T05:39:00Z",
+  "timestamp": "2026-12-17T17:40:45Z",
   "tool": "asclepius",
   "type": "pq-readiness-attestation",
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

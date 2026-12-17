@@ -362,7 +362,9 @@ config_algorithms:
                  "prime256v1", "secp*", "sect*", "P-256", "P-384", "P-521", "brainpool*", "c2pnb*",
                  "X25519", "X448", "curve25519", "curve448", "ffdhe*",
                  # TLS 1.3 signature scheme names
-                 "rsa_pss_*", "rsa_pkcs1_*", "ecdsa_*", "ed25519", "ed448"]
+                 "rsa_pss_*", "rsa_pkcs1_*", "ecdsa_*", "ed25519", "ed448",
+                 # IANA TLS 1.2 suite names (Java, Go, .NET): the part before _WITH_ is the key exchange
+                 "TLS_ECDHE_*", "TLS_DHE_*", "TLS_RSA_*", "TLS_ECDH_*", "TLS_DH_*", "TLS_SRP_*"]
     weakened:   ["RC4*", "3DES", "DES*", "MD5", "SHA1", "SHA", "NULL", "EXPORT*", "LOW", "aNULL", "eNULL",
                  "AES128", "AES128-*", "TLS_AES_128_*"]
     safe:       ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM*",
@@ -375,7 +377,8 @@ config_algorithms:
                  "ARIA*", "SEED", "IDEA", "SHA256", "SHA384", "PSK", "kPSK", "aPSK", "kRSAPSK", "kDHEPSK",
                  "kECDHEPSK", "TLSv1.2", "TLSv1", "TLSv1.0", "SSLv3", "PROFILE=SYSTEM"]
     # TLS 1.3 suite names carry no key exchange (the group list decides it): neutral
-    neutral:    ["TLS_AES_*", "TLS_CHACHA20_*", "TLSv1.3", "auto", "automatic"]
+    neutral:    ["TLS_AES_*", "TLS_CHACHA20_*", "TLSv1.3", "auto", "automatic",
+                 "TLS_EMPTY_RENEGOTIATION_INFO_SCSV"]
   tls_protocols:
     weakened:   ["SSLv2", "SSLv3", "TLSv1", "TLSv1.0", "TLSv1.1", "DTLSv1", "DTLSv1.0"]
     neutral:    ["TLSv1.2", "TLSv1.3", "DTLSv1.2", "DTLSv1.3"]
