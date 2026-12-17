@@ -427,7 +427,7 @@ def test_classify_ed25519_and_dsa_keys():
     assert engine._classify_public_key(ed25519.Ed25519PrivateKey.generate().public_key()) == (
         "Ed25519", "vulnerable")
     small = dsa.generate_private_key(key_size=1024).public_key()
-    assert engine._classify_public_key(small) == ("DSA-1024", "weakened")
+    assert engine._classify_public_key(small) == ("DSA-1024", "undersized")
     assert engine._classify_public_key(object()) is None
 
 

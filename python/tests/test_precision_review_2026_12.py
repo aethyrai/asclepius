@@ -202,7 +202,7 @@ def _dh_public_pem(bits: int) -> str:
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
-@pytest.mark.parametrize(("bits", "category"), [(512, "quantum-weakened"), (2048, "quantum-vulnerable")])
+@pytest.mark.parametrize(("bits", "category"), [(512, "quantum-vulnerable"), (2048, "quantum-vulnerable")])
 def test_a_diffie_hellman_public_key_file_is_a_finding(tmp_path, bits, category):
     """Before the fix a DH public key gave no finding: 'parses, but no class' counted as post-quantum."""
     (tmp_path / "dh.pem").write_text(_dh_public_pem(bits))
@@ -216,7 +216,7 @@ def test_a_diffie_hellman_public_key_in_source_is_a_finding(tmp_path):
     (tmp_path / "kex.py").write_text(f'DH_PUB = """{pem}"""\n')
     found = [f for f in cli._pq_findings(PACK, str(tmp_path)) if "embedded in a text file" in f.detail]
     assert len(found) == 1, [f.detail for f in cli._pq_findings(PACK, str(tmp_path))]
-    assert "DH-512" in found[0].detail and found[0].category == "quantum-weakened", found[0]
+    assert "DH-512" in found[0].detail and found[0].category == "quantum-vulnerable", found[0]
 
 
 def test_a_parsed_key_of_an_unknown_class_keeps_a_low_finding(tmp_path, monkeypatch):

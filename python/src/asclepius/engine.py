@@ -590,25 +590,26 @@ def scope_digest(root: str, skip: frozenset[str] = frozenset()) -> tuple[int, st
 
 
 def _classify_public_key(pubkey) -> tuple[str, str] | None:
-    """Return (label, status) if quantum-vulnerable/weakened, else None (no class matches).
+    """Return (label, status) for a classical public key, else None (no class matches).
 
-    Undersized classical keys (RSA/DSA/DH < 2048, EC < 224-bit) are reported as 'weakened'
-    (classically broken), distinct from the 'vulnerable' (Shor-only) full-strength ones.
+    status is "vulnerable" or "undersized". Shor's algorithm breaks every RSA, DSA, DH and EC key,
+    so both are quantum-vulnerable findings. "undersized" (RSA/DSA/DH < 2048, EC < 224-bit) adds
+    that the key is classically weak as well: worse, never better. It is not the Grover category.
     None does not mean post-quantum: `_post_quantum_key_types` decides that.
     """
     from cryptography.hazmat.primitives.asymmetric import dh, dsa, ec, ed448, ed25519, rsa, x448, x25519
 
     if isinstance(pubkey, rsa.RSAPublicKey):
-        return (f"RSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"RSA-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     if isinstance(pubkey, ec.EllipticCurvePublicKey):
-        return (f"EC-{pubkey.curve.name}", "weakened" if pubkey.curve.key_size < 224 else "vulnerable")
+        return (f"EC-{pubkey.curve.name}", "undersized" if pubkey.curve.key_size < 224 else "vulnerable")
     if isinstance(pubkey, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey,
                            x25519.X25519PublicKey, x448.X448PublicKey)):
         return (type(pubkey).__name__.replace("PublicKey", ""), "vulnerable")
     if isinstance(pubkey, dsa.DSAPublicKey):
-        return (f"DSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"DSA-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     if isinstance(pubkey, dh.DHPublicKey):
-        return (f"DH-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"DH-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     return None
 
 
@@ -665,11 +666,10 @@ def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding
                        f"{kind} of an unknown key type ({type(pubkey).__name__}) — inspect manually{extra}",
                        location=full, confidence="low")
     label, status = cls
-    if status == "vulnerable":
-        cat, note = "quantum-vulnerable", "Shor-breakable; migrate to ML-DSA / ML-KEM"
-    else:
-        cat, note = "quantum-weakened", "undersized/legacy key; strengthen and plan PQ"
-    return Finding(target, cat, f"{kind} {label} — {note}{extra}", location=full)
+    note = "Shor-breakable; migrate to ML-DSA / ML-KEM"
+    if status == "undersized":
+        note = "Shor-breakable, and undersized: classically weak now; replace it first, with ML-DSA / ML-KEM"
+    return Finding(target, "quantum-vulnerable", f"{kind} {label} — {note}{extra}", location=full)
 
 
 def _analyze_pkcs12(raw: bytes, full: str, have_crypto: bool, target: str) -> Finding | None:
@@ -685,7 +685,7 @@ def _analyze_pkcs12(raw: bytes, full: str, have_crypto: bool, target: str) -> Fi
                 return _finding_for_key(key.public_key(), None, "PKCS#12 private key", full, target)
         except Exception:
             pass  # encrypted (password-protected) or malformed
-    return Finding(target, "quantum-weakened",
+    return Finding(target, "quantum-vulnerable",
                    "PKCS#12 keystore — opaque/encrypted; classical key material likely, inspect manually",
                    location=full, confidence="low")
 
@@ -791,7 +791,7 @@ def _analyze_pkcs7(raw: bytes, full: str, have_crypto: bool, target: str) -> lis
                 return found
         except Exception:
             pass  # malformed, or a structure the loader does not take
-    return [Finding(target, "quantum-weakened",
+    return [Finding(target, "quantum-vulnerable",
                     "PKCS#7/CMS file — opaque; classical certificates likely, inspect with `openssl pkcs7`",
                     location=full, confidence="low")]
 
@@ -997,7 +997,7 @@ def scan_certificates(roots: list[str], target: str = "certs") -> list[Finding]:
                 if any(fnmatch.fnmatch(low, g) for g in _KEYSTORE_GLOBS):
                     # JKS/BKS are vendor-specific binary formats — can't parse without keytool; flag as likely.
                     finding: Finding | None = Finding(
-                        target, "quantum-weakened",
+                        target, "quantum-vulnerable",
                         "Java keystore (JKS/BKS) — classical key material likely; inspect with keytool",
                         location=full, confidence="low")
                 elif any(fnmatch.fnmatch(low, g) for g in _PKCS12_GLOBS):

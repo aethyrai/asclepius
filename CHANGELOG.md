@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **An undersized classical key is quantum-vulnerable.** In 0.2.1 an RSA-1024, DSA-1024, DH-512 or
+  secp192r1 key was "weakened". Then `--fail-on-vulnerable` passed, and `asc attest` signed
+  `quantum_ready: true` for a tree with that key. Shor's algorithm breaks these keys at every size.
+  The small size makes them weak today as well.
+  Technical: `_classify_public_key` gives the status `undersized`, and the finding is
+  `quantum-vulnerable` with the words "Shor-breakable, and undersized". A test attests a tree with
+  one RSA-1024 key and expects `quantum_ready: false`.
+- **Key material that the scan cannot open is quantum-vulnerable, with low confidence.** A Java
+  keystore (JKS, BKS), an encrypted PKCS#12 file and an opaque PKCS#7 file were "weakened", so a tree
+  with only such a file was attested as ready. They now have the rule of an unparsed PEM private key:
+  treat the key as classical.
+
 ## 0.2.1 (beta)
 
 A fix of the documentation. The code of the tool and the signer program do not change.

@@ -160,7 +160,7 @@ def test_p7_with_an_rsa_certificate_is_reported(tmp_path, name, enc):
 def test_corrupt_p7s_is_opaque_not_a_crash(tmp_path):
     (tmp_path / "bad.p7s").write_bytes(b"\x30\x82not a pkcs7 structure")
     found = engine.scan_certificates([str(tmp_path)])
-    assert [(f.category, f.confidence) for f in found] == [("quantum-weakened", "low")]
+    assert [(f.category, f.confidence) for f in found] == [("quantum-vulnerable", "low")]
     assert "PKCS#7" in found[0].detail and "opaque" in found[0].detail
 
 
