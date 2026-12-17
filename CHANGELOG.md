@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The CBOM states the quantum level, the primitive and the parameter set.** In 0.2.1 a weakened
+  asset (MD5, SHA-1, DES, RC4) had `nistQuantumSecurityLevel: 1`, the level of AES-128, and a
+  post-quantum asset had no level.
+  Technical: a Shor-breakable asset is level 0. A weakened asset is level 1 only for AES-128, and
+  level 0 for a broken hash or cipher. A post-quantum asset takes the level of its parameter set
+  (ML-KEM-768 is 3, ML-DSA-87 is 5) and states it in `parameterSetIdentifier`. `primitive`
+  (`signature`, `key-agree`, `pke`, `kem`, `hash`, `mac`, `block-cipher`, `stream-cipher`) is given
+  only when the findings settle it: the RSA rule that mixes signatures and key transport has none.
+
 - **A post-quantum key or certificate counts as progress.** In 0.2.1 an ML-DSA or ML-KEM key,
   certificate or request gave no finding, so the inventory, the CBOM and the dashboard share never
   counted the keys that a team had already migrated. It is now a quantum-safe finding that names the

@@ -298,7 +298,7 @@ export const ASC_SAMPLE = {
     "tool": "asclepius",
     "version": "0.2.1",
     "type": "pq-readiness-attestation",
-    "timestamp": "2026-12-17T18:06:13Z",
+    "timestamp": "2026-12-17T18:10:19Z",
     "subject": {
       "path": "quantum-estate",
       "files_scanned": 8,
@@ -628,11 +628,11 @@ export const ASC_SAMPLE = {
         "program": "asclepius-signer 0.2.0",
         "platform": "linux/amd64"
       },
-      "key_id": "sha256:3b411a32c7792e98"
+      "key_id": "sha256:f1049871e3a04c9a"
     },
     "cbom": {
       "file": "attestation.cbom.json",
-      "sha256": "sha256:7540c574c282ae61d2d7fadd02d6318fb4d1821744356af169713dcaef90d82f"
+      "sha256": "sha256:85fdfa8dffde7838f020ef7aa231f94c93e77e41fe87981a0892a958be01a842"
     }
   }
 };

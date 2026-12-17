@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from asclepius import __version__
-from asclepius.engine import Finding, finding_relevance
+from asclepius import risk as _risk
+from asclepius.engine import SETTINGS_PREFIXES, Finding, finding_relevance
 from asclepius.packs import Pack
 from asclepius.risk import Scorer, sort_key
 
@@ -250,6 +251,72 @@ def _detail_properties(fs: list[Finding]) -> list[dict[str, str]]:
     return props
 
 
+# NIST post-quantum security level of a parameter set (FIPS 203, FIPS 204, FIPS 205, SP 800-208 n/a).
+_PQ_PARAMETER_SETS = (
+    (re.compile(r"(?:ML-?KEM|KYBER)[-_]?(512|768|1024)"), {"512": 1, "768": 3, "1024": 5}),
+    (re.compile(r"ML-?DSA[-_]?(44|65|87)"), {"44": 2, "65": 3, "87": 5}),
+    (re.compile(r"DILITHIUM[-_]?([235])\b"), {"2": 2, "3": 3, "5": 5}),
+    (re.compile(r"SLH-?DSA\S*?(128|192|256)"), {"128": 1, "192": 3, "256": 5}),
+    (re.compile(r"(?:FN-?DSA|FALCON)[-_]?(512|1024)"), {"512": 1, "1024": 5}),
+)
+_KEY_AGREE = re.compile(r"ECDH|\bDHE?\b|EDH|X25519|X448|CURVE|SECP|PRIME\d|P-\d|FFDHE|BRAINPOOL|DIFFIE|"
+                        r"KEY AGREEMENT|MODP|ECP\d")
+_KEY_TRANSPORT = re.compile(r"\bK?RSA\b|OAEP|ENCRYPT")
+
+
+def _parameter_set(up: str) -> tuple[str, int] | None:
+    for rx, levels in _PQ_PARAMETER_SETS:
+        m = rx.search(up)
+        if m:
+            return m.group(1), levels[m.group(1)]
+    return None
+
+
+def _known_role(f: Finding) -> str:
+    """The use that the finding itself states: its rule's role, or a parsed settings directive."""
+    if f.role:
+        return f.role
+    return _risk.role_for(f) if f.detail.startswith(SETTINGS_PREFIXES) else ""
+
+
+def _algorithm_properties(name: str, category: str, fs: list[Finding]) -> dict[str, Any]:
+    """CycloneDX algorithmProperties that the evidence supports, and nothing more: a value the
+    findings do not settle (an RSA rule that mixes signatures and key transport) is left out."""
+    up = name.upper()
+    props: dict[str, Any] = {}
+    primitive: str | None = None
+    if category == "quantum-vulnerable":
+        props["nistQuantumSecurityLevel"] = 0              # Shor-breakable at every size
+        roles = {_known_role(f) for f in fs}
+        if roles == {_risk.SIGNATURE}:
+            primitive = "signature"
+        elif roles == {_risk.KEY_ESTABLISHMENT}:
+            primitive = "key-agree" if _KEY_AGREE.search(up) else "pke" if _KEY_TRANSPORT.search(up) else None
+    elif category == "quantum-weakened":
+        # NIST level 1 is the strength of AES-128. A broken hash or cipher is below it: level 0
+        aes128 = re.search(r"AES[-_]?128", up) and not re.search(r"DES|RC[24]|MD5|SHA-?1\b", up)
+        props["nistQuantumSecurityLevel"] = 1 if aes128 else 0
+        stream, block = bool(re.search(r"RC4|ARCFOUR", up)), bool(re.search(r"DES|AES|BLOWFISH|CAST|CAMELLIA", up))
+        if re.search(r"HMAC|UMAC", up):
+            primitive = "mac"
+        elif stream != block:
+            primitive = "stream-cipher" if stream else "block-cipher"
+        elif not (stream or block) and re.search(r"MD5|SHA-?1\b|HASH", up):
+            primitive = "hash"
+    else:   # quantum-safe
+        param = _parameter_set(up)
+        if param:
+            props["nistQuantumSecurityLevel"] = param[1]
+            props["parameterSetIdentifier"] = param[0]
+        if re.search(r"ML-?KEM|KYBER|KEY EXCHANGE|\bKEM\b|NTRU", up):
+            primitive = "kem"
+        elif re.search(r"ML-?DSA|DILITHIUM|SLH-?DSA|SPHINCS|FN-?DSA|FALCON|\bLMS\b|\bHSS\b|XMSS", up):
+            primitive = "signature"
+    if primitive:
+        props["primitive"] = primitive
+    return props
+
+
 def format_cbom(findings: list[Finding], properties: dict[str, str] | None = None,
                 risk: Scorer | None = None) -> str:
     """CycloneDX-1.6-style Cryptographic Bill of Materials from quantum-readiness findings.
@@ -270,12 +337,9 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
     components: list[dict[str, Any]] = []
     for i, ((name, category, asset_type), fs) in enumerate(sorted(groups.items())):
         crypto_props: dict[str, Any] = {"assetType": asset_type}
-        # 0 = not quantum-safe (Shor); 1 ≈ Grover-weakened/legacy. Omitted for 'safe' assets,
-        # whose NIST level depends on the parameter set we can't reliably infer from a match.
-        if asset_type == "algorithm" and category != "quantum-safe":
-            crypto_props["algorithmProperties"] = {
-                "nistQuantumSecurityLevel": 0 if category == "quantum-vulnerable" else 1,
-            }
+        algo = _algorithm_properties(name, category, fs) if asset_type == "algorithm" else {}
+        if algo:
+            crypto_props["algorithmProperties"] = algo
         confs = {f.confidence for f in fs}
         conf = "high" if confs == {"high"} else ("low" if confs == {"low"} else "mixed")
         components.append({

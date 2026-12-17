@@ -428,7 +428,10 @@ _CBOM = _map({
     "components": ("list", _map({
         "type": _const("cryptographic-asset", "library"), "bom-ref": "bom-ref", "name": ("component-name",),
         "cryptoProperties": _map({"assetType": _const("algorithm", "related-crypto-material"),
-                                  "algorithmProperties": _map({"nistQuantumSecurityLevel": "int"})}),
+                                  "algorithmProperties": _map({
+                                      "nistQuantumSecurityLevel": "int", "parameterSetIdentifier": "token",
+                                      "primitive": _const("signature", "key-agree", "pke", "kem", "hash", "mac",
+                                                          "block-cipher", "stream-cipher")})}),
         "evidence": _map({"occurrences": ("list", _map({"location": "location"}))}),
         "properties": ("props",)}, ("type", "name"))),
 }, ("bomFormat", "metadata", "components"))
