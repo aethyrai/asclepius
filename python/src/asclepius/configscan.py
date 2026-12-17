@@ -24,6 +24,7 @@ Read-only, bounded: the same directory pruning, depth limit, size cap and long-l
 """
 from __future__ import annotations
 
+import dataclasses
 import fnmatch
 import os
 import re
@@ -98,6 +99,10 @@ _DOVECOT = {"ssl_cipher_list": "ciphers", "ssl_cipher_suites": "ciphers", "ssl_m
 _KV_LINE = re.compile(r"^([A-Za-z_][\w.-]*)\s*=\s*(.*)$")
 _SPLIT_LIST = re.compile(r"[:,\s/]+")
 _DH_LABEL = "finite-field DH parameters"
+# A post-quantum TLS group (ML-KEM) or signature scheme (ML-DSA) exists in TLS 1.3 only.
+_BELOW_TLS13 = frozenset(("sslv2", "sslv3", "tlsv1", "tlsv1.0", "tlsv1.1", "tlsv1.2"))
+_HAPROXY_NO_TLS13 = frozenset(("force-sslv3", "force-tlsv10", "force-tlsv11", "force-tlsv12", "no-tlsv13"))
+_NOT_NEGOTIATED = "cannot be negotiated: TLS 1.3 is not enabled"
 
 
 @dataclass
@@ -175,6 +180,47 @@ class _Collector:
         self.target = target
         self.r = result
         self._seen: set[tuple[str, str]] = set()
+        # (directive, line) of each protocol directive of the current file that excludes TLS 1.3
+        self.no_tls13: list[tuple[str, str]] = []
+
+    def exclude_tls13(self, directive: str, loc: str) -> None:
+        self.no_tls13.append((directive, loc.rsplit(":", 1)[1]))
+
+    def require_tls13(self, start: int) -> None:
+        """A post-quantum TLS name of this file (findings from `start` on) is not negotiated when a
+        protocol directive of the file excludes TLS 1.3. Per file and conservative: a file scan does
+        not know which server block a client reaches."""
+        if not self.no_tls13:
+            return
+        directive, line = self.no_tls13[0]
+        for i in range(start, len(self.r.findings)):
+            f = self.r.findings[i]
+            if f.category == "quantum-safe" and f.detail.startswith("TLS: "):
+                self.r.findings[i] = dataclasses.replace(
+                    f, category="quantum-vulnerable",
+                    detail=f"{f.detail} — {_NOT_NEGOTIATED} ({directive}, line {line})")
+
+    def _check_tls13(self, kind: str, directive: str, value: str, loc: str) -> None:
+        """Record `directive` when its value leaves TLS 1.3 out."""
+        tokens = [t for t in re.split(r"[,\s]+", value.lower()) if t]
+        if kind == "protocols":
+            enabled = [t.lstrip("+") for t in tokens if not t.startswith("!")]
+            excludes = bool(enabled) and "tlsv1.3" not in enabled
+        elif kind == "apache-protocols":
+            # `all -SSLv3` and `+TLSv1.2` start from the default set; `-all +TLSv1.2` and `TLSv1.2` do not
+            from_default = bool(tokens) and (tokens[0] in ("all", "+all")
+                                             or (tokens[0][0] in "+-" and tokens[0] != "-all"))
+            added = {t.lstrip("+") for t in tokens if not t.startswith("-")}
+            excludes = "-tlsv1.3" in tokens or not (from_default or added & {"all", "tlsv1.3"})
+        elif kind == "minproto":
+            is_max = "maxprotocol" in directive.lower().replace(" ", "") or "max-ver" in directive.lower()
+            excludes = is_max and bool(tokens) and tokens[0] in _BELOW_TLS13
+        else:  # "postfix-protocols": `!TLSv1.3`, `<=TLSv1.2`, or a list of protocols without TLSv1.3
+            plain = [t for t in tokens if t[0] not in "!<>"]
+            excludes = ("!tlsv1.3" in tokens or any(t.startswith("<=") and t[2:] in _BELOW_TLS13 for t in tokens)
+                        or (bool(plain) and "tlsv1.3" not in plain))
+        if excludes:
+            self.exclude_tls13(directive, loc)
 
     def add(self, family: str, proto: str, name: str, directive: str, loc: str,
             *, detail_name: str | None = None, confidence: str = "high") -> None:
@@ -220,6 +266,8 @@ class _Collector:
         if self.template(value, loc):
             return
         value = _strip_value(value)
+        if kind in ("protocols", "apache-protocols", "minproto", "postfix-protocols"):
+            self._check_tls13(kind, directive, value, loc)
         if kind == "sigalgs":
             # `RSA+SHA256:ecdsa_secp256r1_sha256`: the part before `+` is the signature algorithm;
             # the hash after it is not a cipher-string selector
@@ -338,8 +386,10 @@ def _tls_statement(col: _Collector, line: str, loc: str, openssl_file: bool) -> 
     if key in _HAPROXY_OPTION_LINES:
         tokens = rest.split()
         for i, tok in enumerate(tokens):
-            if tok in _HAPROXY_FLAGS:
+            if tok in _HAPROXY_NO_TLS13:
                 col.r.owned.add(loc)
+                col.exclude_tls13(tok, loc)
+            if tok in _HAPROXY_FLAGS:
                 col.add("tls_protocols", "TLS", _HAPROXY_FLAGS[tok], tok, loc)
             elif tok in _HAPROXY_KEYWORDS and i + 1 < len(tokens):
                 col.value(_HAPROXY_KEYWORDS[tok], tok, tokens[i + 1], loc)
@@ -355,6 +405,8 @@ def _tls_statement(col: _Collector, line: str, loc: str, openssl_file: bool) -> 
         col.value("ciphers", low, value, loc)
     elif "tls" in low and low.endswith("_protocols"):          # Postfix smtpd_tls_mandatory_protocols, …
         col.value("postfix-protocols", low, value, loc)
+    elif "tls" in low and low.endswith("_curves"):             # Postfix tls_eecdh_auto_curves, …
+        col.value("groups", low, value, loc)
     elif openssl_file and low in _OPENSSL:
         # generic names (`Groups`, `Curves`, `Protocol`) mean something else in an unrelated .cfg:
         # read them in an OpenSSL configuration file only
@@ -436,6 +488,7 @@ def _statements(lines: list[str], result: ConfigScan):
 
 def _scan_text(col: _Collector, text: str, full: str, kind: str, openssl_file: bool) -> None:
     parse = _ssh_statement if kind == "ssh" else _tls_statement
+    start, col.no_tls13 = len(col.r.findings), []
     for lineno, statement, nums, is_comment in _statements(text.splitlines(), col.r):
         loc = f"{full}:{lineno}"
         if is_comment is None:
@@ -459,6 +512,7 @@ def _scan_text(col: _Collector, text: str, full: str, kind: str, openssl_file: b
         parse(col, statement, loc, openssl_file)
         if loc in col.r.owned:
             col.r.owned.update(f"{full}:{k}" for k in nums)      # every physical line of the directive
+    col.require_tls13(start)
 
 
 def scan_configs(pack: Pack, roots: list[str], target: str = "codebase") -> tuple[list[Finding], list[str]]:

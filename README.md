@@ -105,6 +105,11 @@ from a removal.
 An unclassified name, a templated value or a part of a settings file that the reader cannot parse
 blocks a "ready" result. With `--fail-on-vulnerable` the exit code is then 2.
 
+A post-quantum TLS group (such as `X25519MLKEM768`) or signature scheme (ML-DSA) exists in TLS 1.3
+only. When a protocol directive in the same file leaves out TLS 1.3, such as `ssl_protocols TLSv1.2;`,
+the server cannot negotiate it. The name is then quantum-vulnerable, and the report gives the line of the
+protocol directive.
+
 A directive that is absent gives no finding. A file scan does not know the defaults of the server.
 
 ## Risk ranking

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## Unreleased
+
 - **An undersized classical key is quantum-vulnerable.** In 0.2.1 an RSA-1024, DSA-1024, DH-512 or
   secp192r1 key was "weakened". Then `--fail-on-vulnerable` passed, and `asc attest` signed
   `quantum_ready: true` for a tree with that key. Shor's algorithm breaks these keys at every size.
@@ -13,6 +15,17 @@
   keystore (JKS, BKS), an encrypted PKCS#12 file and an opaque PKCS#7 file were "weakened", so a tree
   with only such a file was attested as ready. They now have the rule of an unparsed PEM private key:
   treat the key as classical.
+- **A post-quantum TLS group needs TLS 1.3.** In 0.2.1, `ssl_protocols TLSv1.2;` with
+  `ssl_ecdh_curve X25519MLKEM768;` gave a quantum-safe finding, but ML-KEM groups and ML-DSA
+  signature schemes exist in TLS 1.3 only. The server cannot negotiate them.
+  Technical: when a protocol directive in the same file leaves out TLS 1.3 (nginx `ssl_protocols`,
+  Apache `SSLProtocol`, OpenSSL `MaxProtocol`, HAProxy `ssl-max-ver`, `force-tlsv12` and `no-tlsv13`,
+  Postfix `*_tls_protocols`), each post-quantum TLS name of the file is quantum-vulnerable. Its detail
+  says "cannot be negotiated: TLS 1.3 is not enabled" and names the protocol directive and its line.
+  The rule is per file: a file scan does not know which server block a client reaches.
+- **The Postfix group list is read.** `tls_eecdh_auto_curves` and other `*tls*_curves` settings give
+  one finding for each group.
+
 
 ## 0.2.1 (beta)
 
