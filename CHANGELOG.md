@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A post-quantum key or certificate counts as progress.** In 0.2.1 an ML-DSA or ML-KEM key,
+  certificate or request gave no finding, so the inventory, the CBOM and the dashboard share never
+  counted the keys that a team had already migrated. It is now a quantum-safe finding that names the
+  parameter set, such as `X.509 certificate ML-DSA-65 — post-quantum (FIPS 204)`. A quantum-safe
+  finding never blocks readiness and never fails a gate.
+
 - **The exposure role comes from the use that the scan saw.** In 0.2.1
   `Signature.getInstance("SHA256withRSA")` and an Ed25519 key generator got the key-establishment
   deadline (2030), because one rule held both signatures and key exchange. They now get the signature

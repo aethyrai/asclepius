@@ -642,6 +642,15 @@ def _post_quantum_key_types() -> tuple[type, ...]:
             mlkem.MLKEM768PublicKey, mlkem.MLKEM1024PublicKey)
 
 
+_PQ_STANDARD = {"ML-DSA": "FIPS 204", "ML-KEM": "FIPS 203"}
+
+
+def _post_quantum_label(pubkey) -> str:
+    """`MLDSA65PublicKey` -> `ML-DSA-65`, `MLKEM768PublicKey` -> `ML-KEM-768`."""
+    m = re.match(r"ML(DSA|KEM)(\d+)PublicKey$", type(pubkey).__name__)
+    return f"ML-{m.group(1)}-{m.group(2)}" if m else type(pubkey).__name__
+
+
 def _sig_alg_classical(cert) -> str:
     """The cert's SIGNATURE algorithm (who signed it) if it's classical (RSA/ECDSA/DSA), else ''."""
     try:
@@ -680,7 +689,10 @@ def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding
             return Finding(target, "quantum-vulnerable",
                            f"{kind} with PQ/unknown subject key but {extra.lstrip('; ')}", location=full)
         if isinstance(pubkey, _post_quantum_key_types()):
-            return None
+            # migration progress: counted in the inventory, the CBOM and the share; never blocks
+            label = _post_quantum_label(pubkey)
+            return Finding(target, "quantum-safe", f"{kind} {label} — post-quantum ({_PQ_STANDARD[label[:6]]}); "
+                           "migration-ready", location=full)
         # fail closed: a key that parses but that no class matches is not known to be post-quantum
         return Finding(target, "quantum-vulnerable",
                        f"{kind} of an unknown key type ({type(pubkey).__name__}) — inspect manually{extra}",
@@ -888,28 +900,9 @@ _B64_WRAP = re.compile(r"(?<=[A-Za-z0-9+/])\r?\n[ \t]*(?=[A-Za-z0-9+/]{4,}={0,2}
 _EMBEDDED_NOTE = " (embedded in a text file)"
 
 
-def _parses_as_key_material(pem: bytes) -> bool:
-    """True when the library reads the block as a certificate, a public key or a certificate request.
-    Such a block with no finding has a post-quantum key (an ML-DSA certificate, a pinned ML-DSA key):
-    that is not "unparsed" material. A key of an unknown class has a finding (`_finding_for_key`).
-    The caller has the [certs] extra."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import serialization
-
-    for loader in (x509.load_pem_x509_certificate, serialization.load_pem_public_key, x509.load_pem_x509_csr):
-        try:
-            loader(pem)
-            return True
-        except Exception:
-            continue
-    return False
-
-
 def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) -> Finding | None:
     found = _analyze_cert(pem, loc, have_crypto, target)
     private = b"PRIVATE KEY-----" in pem[:64]
-    if found is None and not private and have_crypto and _parses_as_key_material(pem):
-        return None
     if found is None or (private and found.confidence == "low"):
         # A PEM private-key block is CERTAIN key material even when its body does not parse (an
         # encrypted key, a key split over string literals). The use is certain and only the type is
