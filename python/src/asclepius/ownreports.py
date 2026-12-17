@@ -407,7 +407,7 @@ _RESULT = _map({
     "findings": ("list", _map({
         "target": _TARGET, "severity": _const("critical", "high", "info"), "category": _CAT, "detail": "detail",
         "location": "location", "ecosystem": "eco", "pack_id": "pack-id", "confidence": _const("high", "low"),
-        "relevance": _const("source", "cert", "settings", "test", "doc", "config", "data"),
+        "relevance": _const("source", "cert", "settings", "infra", "test", "doc", "config", "data"),
         "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE},
         ("category", "detail", "location"))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that

@@ -269,7 +269,8 @@ def test_crypto_py_no_usable_rules(pure_python, tmp_path):
 # Low-level helpers
 # ---------------------------------------------------------------------------
 def test_finding_relevance_config_ext():
-    assert engine.finding_relevance("deploy/app.yaml:3") == "config"
+    assert engine.finding_relevance("config/app.yaml:3") == "config"
+    assert engine.finding_relevance("deploy/app.yaml:3") == "infra"   # a deployment manifest is live use
     assert engine.finding_relevance("svc/server.ini") == "config"
 
 

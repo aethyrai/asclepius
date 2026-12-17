@@ -76,12 +76,16 @@ export function moduleOf(location) {
 // ---- migration relevance (mirrors engine.finding_relevance) ----
 // Live crypto in source/cert is actionable; the same term in a doc/test/lockfile/log is a mention.
 var _SRC = /\.(py|pyi|js|mjs|cjs|ts|tsx|jsx|go|rs|java|c|h|cc|cpp|hpp|cxx|rb|php|swift|cs|kt|kts|scala|sh|bash|zsh|sol|vue|svelte|m|mm|dart|ex|exs|erl|clj|adb|ads|pl|pm|lua|r|jl|hs|ml|fs|groovy|gradle)$/;
-var _CERT = /\.(pem|crt|cer|der|csr|key|p12|pfx|pkcs12|jks|keystore|bks|pub)$/;
+var _CERT = /\.(pem|crt|cer|der|csr|key|p12|pfx|pkcs12|jks|keystore|bks|pub|asc|gpg|pgp|p7s|p7m|p7b|p7c)$/;
 var _DOC = /\.(md|markdown|rst|txt|adoc|puml|html|htm|tex)$/;
 var _CFG = /\.(json|yaml|yml|toml|ini|cfg|conf|xml|lock|properties|env)$/;
 var _LOCK = /(^|\/)(cargo\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|go\.sum|gemfile\.lock|composer\.lock)$/;
+var _INFRA = /\.(tf|tfvars|tfstate|hcl|bicep|pp|sls|nomad|jsonnet|libsonnet)$/;
+var _INFRANAME = /^(dockerfile|containerfile|docker-compose\.ya?ml|compose\.ya?ml|kustomization\.ya?ml|chart\.yaml|values\.yaml)$|^(dockerfile|containerfile)\./;
+var _INFRASEG = /(^|\/)(k8s|kubernetes|helm|charts|manifests|deploy|deployment|deployments|ansible|playbooks|roles|terraform|cloudformation|cfn|infra|infrastructure|kustomize|overlays|argocd|flux|pulumi)\//;
+var _DOCSEG = /(^|\/)(docs|doc|documentation|examples|example|samples|sample)\//;
 var _TESTSEG = /(^|\/)(test|tests|__tests__|fixtures|testdata|e2e|bench|benches|benchmark|benchmarks|test-vectors|test_vectors|testvectors)(\/|$)/;
-export const ACTIONABLE = { source: 1, cert: 1, settings: 1 };  // settings = a parsed SSH/TLS directive
+export const ACTIONABLE = { source: 1, cert: 1, settings: 1, infra: 1 };  // settings = a parsed SSH/TLS directive
 
 export function classifyPath(location) {
   var p = String(location).split(":")[0].toLowerCase();
@@ -90,14 +94,17 @@ export function classifyPath(location) {
   if (_TESTSEG.test(p) || /^test[_-]/.test(base) || /_test\.|\.test\.|\.spec\./.test(base)) return "test";
   if (_CERT.test(base)) return "cert";
   if (_SRC.test(base)) return "source";
+  var inDocs = _DOCSEG.test(p);
+  if (_INFRA.test(base) || _INFRANAME.test(base)) return inDocs ? "doc" : "infra";
   if (_DOC.test(base)) return "doc";
-  if (_CFG.test(base)) return "config";
+  if (_CFG.test(base)) return !inDocs && _INFRASEG.test(p) ? "infra" : "config";
   return "data";
 }
 export function relevanceOf(f) {
   if (f.relevance) return f.relevance;
   var rel = classifyPath(f.location || "");
-  return rel !== "test" && /^(SSH|TLS): /.test(f.detail || "") ? "settings" : rel;
+  if (rel === "test" || !/^(SSH|TLS): /.test(f.detail || "")) return rel;
+  return _DOCSEG.test(String(f.location || "").split(":")[0].toLowerCase()) ? "doc" : "settings";
 }
 
 export function normalize(result, attestation, migration) {

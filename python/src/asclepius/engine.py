@@ -135,8 +135,20 @@ _TEST_SEGMENTS = frozenset((
     "test", "tests", "__tests__", "fixtures", "testdata", "e2e",
     "bench", "benches", "benchmark", "benchmarks", "test-vectors", "test_vectors", "testvectors",
 ))
+# Infrastructure as code: a key that Terraform creates or a certificate that cert-manager issues is
+# live use. By extension, by file name, and for a config file (YAML, JSON, ...) by a folder name.
+_INFRA_EXTS = frozenset((".tf", ".tfvars", ".tfstate", ".hcl", ".bicep", ".pp", ".sls", ".nomad",
+                         ".jsonnet", ".libsonnet"))
+_INFRA_NAMES = frozenset(("dockerfile", "containerfile", "docker-compose.yml", "docker-compose.yaml",
+                          "compose.yml", "compose.yaml", "kustomization.yaml", "kustomization.yml",
+                          "chart.yaml", "values.yaml"))
+_INFRA_SEGMENTS = frozenset((
+    "k8s", "kubernetes", "helm", "charts", "manifests", "deploy", "deployment", "deployments", "ansible",
+    "playbooks", "roles", "terraform", "cloudformation", "cfn", "infra", "infrastructure", "kustomize",
+    "overlays", "argocd", "flux", "pulumi",
+))
 # The actionable tier for migration planning: live crypto you can change.
-ACTIONABLE_RELEVANCE = frozenset(("source", "cert", "settings"))
+ACTIONABLE_RELEVANCE = frozenset(("source", "cert", "settings", "infra"))
 _DOC_SEGMENTS = frozenset(("docs", "doc", "documentation", "examples", "example", "samples", "sample"))
 # Every finding detail of the settings reader (configscan.py) starts with one of these.
 SETTINGS_PREFIXES = ("SSH: ", "TLS: ")
@@ -144,7 +156,7 @@ SETTINGS_PREFIXES = ("SSH: ", "TLS: ")
 
 def finding_relevance(location: str, detail: str = "") -> str:
     """Classify a finding's file for migration relevance:
-    'source' | 'cert' | 'settings' (actionable) · 'test' | 'doc' | 'config' | 'data' (mentions).
+    'source' | 'cert' | 'settings' | 'infra' (actionable) · 'test' | 'doc' | 'config' | 'data' (mentions).
 
     'settings' is a PARSED directive of an SSH/TLS settings file (pass the finding `detail`): it is
     a live setting, not a mention of an algorithm in some config file.
@@ -167,10 +179,13 @@ def finding_relevance(location: str, detail: str = "") -> str:
         return "cert"
     if ext in _SOURCE_EXTS:
         return "source"
+    in_docs = any(seg in _DOC_SEGMENTS for seg in segs)
+    if ext in _INFRA_EXTS or base in _INFRA_NAMES or base.startswith(("dockerfile.", "containerfile.")):
+        return "doc" if in_docs else "infra"     # an example under docs/ is a mention
     if ext in _DOC_EXTS:
         return "doc"
     if ext in _CONFIG_EXTS:
-        return "config"
+        return "infra" if not in_docs and any(seg in _INFRA_SEGMENTS for seg in segs[:-1]) else "config"
     return "data"
 # Catastrophic-backtracking detector for UNTRUSTED rule patterns (a hostile pack must not be able
 # to hang the scanner). Two exponential families, both = an UNBOUNDED quantifier [*+{] applied to a

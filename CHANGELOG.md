@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Infrastructure as code is live use, not a mention.** In 0.2.1 a Terraform file was `data` and a
+  Kubernetes manifest was `config`, so the dashboard hid them as "mentions in documents, tests and
+  configuration", and the migration plan left them out.
+  Technical: the relevance tier `infra` is actionable. It covers `.tf`, `.tfvars`, `.tfstate`,
+  `.hcl`, `.bicep`, `.pp`, `.sls`, `.nomad`, `.jsonnet`, `Dockerfile`, compose files, Helm and
+  Kustomize files, and a YAML or JSON file under a folder such as `k8s/`, `deploy/`, `charts/`,
+  `ansible/`, `terraform/` or `cloudformation/`. Under `docs/` or `examples/` it stays a mention.
+  The dashboard mirror of the rule reads a table that the Python test reads too, so the two agree.
+
 - **An undersized classical key is quantum-vulnerable.** In 0.2.1 an RSA-1024, DSA-1024, DH-512 or
   secp192r1 key was "weakened". Then `--fail-on-vulnerable` passed, and `asc attest` signed
   `quantum_ready: true` for a tree with that key. Shor's algorithm breaks these keys at every size.

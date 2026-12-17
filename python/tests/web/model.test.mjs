@@ -176,3 +176,13 @@ test("a findings value that is not a list is no findings, not a crash", () => {
 test("a set-aside count that is not a whole number is no blocker", () => {
   for (const bad of ["3", 2.5, -3]) assert.equal(statusOf(normalize({ findings: [], coverage: cov(), gating: { suppressed: bad } }, null)).word, "no-finding", String(bad));
 });
+
+
+test("relevanceOf agrees with engine.finding_relevance on the shared table", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const url = new URL("../fixtures/relevance-table.json", import.meta.url);
+  const { rows } = JSON.parse(await readFile(url, "utf8"));
+  for (const [location, detail, tier] of rows) {
+    assert.equal(relevanceOf({ category: "quantum-vulnerable", detail, location }), tier, location);
+  }
+});
