@@ -45,7 +45,7 @@ export function render(m, r, act) {
       o.packId ? "rules: " + o.packId : null, o.baselineStatus ? "baseline: " + o.baselineStatus : null,
       o.target ? "scan: " + o.target : null,
       o.exposureYears !== null ? (o.exposureYears > 0 ? "+" : "") + o.exposureYears + " y, " + o.exposureRole : null].filter(Boolean);
-    occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56), el("span", { class: "occ-tags" }, tags.join(" · "))));
+    occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56, o.display), el("span", { class: "occ-tags" }, tags.join(" · "))));
   });
   const cwes = (CWE[a.category] || []).join(", ") || "none";
   const exposure = a.exposureYears === null ? "no score (only key establishment and signatures are scored)"

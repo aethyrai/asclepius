@@ -60,7 +60,7 @@ export function render(m, r, act) {
     const row = el("div", { class: "trow" + (r.item === a.id ? " marked" : "") },
       el("div", { class: "m t-dim" }, String(i + 1).padStart(2, "0")),
       el("button", { class: "cell-name link", "data-open": a.id, onClick: function () { act.go({ item: a.id }); } }, a.name),
-      el("div", { class: "m muted cell-loc" }, locEl(a.occurrences[0].location, null, 44), cnt > 1 ? " +" + (cnt - 1) : ""),
+      el("div", { class: "m muted cell-loc" }, locEl(a.occurrences[0].location, null, 44, a.occurrences[0].display), cnt > 1 ? " +" + (cnt - 1) : ""),
       el("div", { class: "cell-mod" }, mod ? el("button", { class: "m link", title: "Show this module in Migration", onClick: function () { act.go({ view: "migration", module: mod, item: null }); } }, a.moduleList.join(", ")) : "—"),
       el("div", { class: "row" }, dotEl(tone), el("span", { class: "cell-risk t-" + tone }, a.risk.label)),
       el("div", { class: "m" }, a.exposureYears === null ? "no score" : (a.exposureYears > 0 ? "+" : "") + a.exposureYears + " y"),

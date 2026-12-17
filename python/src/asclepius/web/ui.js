@@ -24,8 +24,9 @@ export function tailText(s, max) {
   return s.length > max ? "…" + s.slice(s.length - (max - 1)) : s;
 }
 // A location: the end of the path is shown, the full value is the title.
-export function locEl(loc, cls, max) {
-  return el("span", { class: "loc" + (cls ? " " + cls : ""), title: String(loc) }, tailText(loc, max || 48));
+// `shown` is the text to show (a path relative to the scan root); the title keeps the full location.
+export function locEl(loc, cls, max, shown) {
+  return el("span", { class: "loc" + (cls ? " " + cls : ""), title: String(loc) }, tailText(shown || loc, max || 48));
 }
 
 // Where a block of the page comes from. Only the attestation is signed, and this page checks no signature.

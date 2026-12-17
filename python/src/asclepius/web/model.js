@@ -55,13 +55,46 @@ export const RISK = {
   "quantum-safe": { key: "safe", label: "Post-quantum" },
   "quantum-dependency": { key: "dep", label: "Dependency" },
 };
-export function targetFor(family, category) {
+var KEM = "ML-KEM (FIPS 203)", DSA = "ML-DSA (FIPS 204)";
+// The target follows the use that the scan reported (the role of each finding's exposure score):
+// a signature moves to ML-DSA, key establishment to ML-KEM. A mixed or unknown use names both.
+export function targetFor(family, category, roles, name) {
   if (category === "quantum-safe") return "— already post-quantum";
-  var m = {
-    RSA: "ML-KEM-1024 / ML-DSA-87", ECC: "ML-KEM-1024 / ML-DSA-87",
-    Symmetric: "AES-256-GCM", Hash: "SHA-384",
-  };
-  return m[family] || "ML-KEM / ML-DSA";
+  if (category === "quantum-weakened") {
+    if (/HMAC|UMAC/i.test(name || "")) return "HMAC-SHA-256 or stronger";
+    var m = { Symmetric: "AES-256-GCM", Hash: "SHA-384" };
+    if (m[family]) return m[family];
+    if (/\b(TLS|SSL)v?\d|TLS version|DTLSv/i.test(name || "")) return "TLS 1.3 (TLS 1.2 at the least)";
+    return "see the recommendation";
+  }
+  var r = roles || {};
+  if (r.signature && !r["key-establishment"] && !r.unknown) return DSA;
+  if (r["key-establishment"] && !r.signature && !r.unknown) return KEM;
+  return KEM + " for key exchange, " + DSA + " for signatures";
+}
+// The scanned folder: the path that the attestation states, else the folder that holds every finding.
+export function scanRoots(findings, attestation) {
+  var stated = attestation && attestation.subject && attestation.subject.path;
+  if (typeof stated === "string" && stated) return [stated];
+  var dirs = findings.map(function (f) { return String(f.location || "").split(":")[0].split("/").slice(0, -1); });
+  if (!dirs.length || dirs.some(function (d) { return d[0] !== ""; })) return [];   // relative or none: nothing to cut
+  var common = dirs[0];
+  dirs.forEach(function (d) {
+    var n = 0;
+    while (n < common.length && n < d.length && common[n] === d[n]) n++;
+    common = common.slice(0, n);
+  });
+  return common.length > 1 ? [common.join("/")] : [];
+}
+// A location relative to the scanned folder that contains it, so the table shows `java/Sign.java:1`
+// and not the long prefix of the scan root. A location outside every target stays as it is.
+export function relLocation(location, targets) {
+  var loc = String(location);
+  for (var i = 0; i < (targets || []).length; i++) {
+    var root = String(targets[i]).replace(/\/+$/, "");
+    if (root && loc.indexOf(root + "/") === 0) return loc.slice(root.length + 1);
+  }
+  return loc;
 }
 export function moduleOf(location) {
   // The containing directory is the meaningful "module". Works for both relative sample paths
@@ -113,6 +146,7 @@ export function normalize(result, attestation, migration) {
     return f !== null && typeof f === "object" && typeof f.category === "string";
   });
   var groups = {}; // key -> asset
+  var targets = scanRoots(findings, attestation);
   findings.forEach(function (f) {
     var cat = f.category;
     var isDep = cat === "quantum-dependency";
@@ -123,7 +157,7 @@ export function normalize(result, attestation, migration) {
       groups[key] = {
         id: key.replace(/[^a-z0-9]+/gi, "-").toLowerCase(),
         name: name, family: fam, category: cat, risk: RISK[cat] || RISK["quantum-weakened"],
-        target: targetFor(fam, cat), ecosystem: f.ecosystem || "",
+        target: "", roles: {}, ecosystem: f.ecosystem || "",
         sampleDetail: f.detail, confidence: "high", occurrences: [], modules: {},
         exposureYears: null, exposureRole: "unknown",
       };
@@ -136,8 +170,9 @@ export function normalize(result, attestation, migration) {
     }
     var mod = moduleOf(f.location);
     var rel = relevanceOf(f);
+    g.roles[f.exposure && f.exposure.role ? String(f.exposure.role) : "unknown"] = true;
     g.occurrences.push({
-      location: f.location, module: mod, confidence: f.confidence || "high", relevance: rel,
+      location: f.location, display: relLocation(f.location, targets), module: mod, confidence: f.confidence || "high", relevance: rel,
       severity: f.severity || null, ecosystem: f.ecosystem || null, packId: f.pack_id || null,
       baselineStatus: f.baseline_status || null, target: f.target || null,
       exposureYears: f.exposure && typeof f.exposure.exposure_years === "number" ? f.exposure.exposure_years : null,
@@ -150,6 +185,7 @@ export function normalize(result, attestation, migration) {
   var assets = Object.keys(groups).map(function (k) {
     var g = groups[k];
     g.count = g.occurrences.length;
+    g.target = targetFor(g.family, g.category, g.roles, g.name);
     g.acount = g.occurrences.filter(function (o) { return ACTIONABLE[o.relevance]; }).length;
     // actionable (source/cert) occurrences first so the table shows a live file:line by default
     g.occurrences.sort(function (a, b) { return (ACTIONABLE[a.relevance] ? 0 : 1) - (ACTIONABLE[b.relevance] ? 0 : 1); });
@@ -183,6 +219,7 @@ export function normalize(result, attestation, migration) {
       version: (result && result.version) || "",
       pack: (result && result.pack) || "",
       targets: (result && result.targets_scanned) || [],
+      roots: targets,
       clean: result ? !!result.clean : true,
       indicators: result ? result.indicators_found : 0,
     },
@@ -247,6 +284,21 @@ export function coverageLimits(c) {
 
 // The word of the page. Only the attestation can say "ready". A blocker is "not certified", never clean.
 export function statusOf(m) {
+  var st = statusWord(m);
+  st.reasons = st.word === "not-ready" ? reasonsOf(m) : [];
+  return st;
+}
+// Why the page says "not quantum-ready": the Shor-breakable findings, as the source of the word states them.
+function reasonsOf(m) {
+  var a = m.attestation;
+  if (a) {
+    var n = num(a.summary && a.summary.quantum_vulnerable);
+    return [{ key: "shor", label: "Shor-breakable findings, as the attestation states", count: n, findings: n }];
+  }
+  var findings = m.vuln.reduce(function (t, x) { return t + x.count; }, 0);
+  return [{ key: "shor", label: "Shor-breakable primitives", count: m.counts.shor, findings: findings }];
+}
+function statusWord(m) {
   var blockers = coverageBlockers(m.coverage), a = m.attestation;
   if (a) {
     // the attestation only: results.json can be of another scan

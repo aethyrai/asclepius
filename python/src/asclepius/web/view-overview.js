@@ -55,6 +55,20 @@ function determination(st, w, a, act) {
       ". It writes attestation.json, attestation.json.sig and attestation.cbom.json."));
   }
 
+  if (st.reasons.length) {
+    const why = el("ul", { class: "ov-blockers" });
+    st.reasons.forEach(function (r) {
+      why.appendChild(el("li", null, el("span", { class: "ov-blocker-count t-shor" }, String(r.count)), " ", r.label,
+        r.findings !== r.count ? el("span", { class: "ov-blocker-sample" }, plural(r.findings, "finding", "findings") + " in all") : null));
+    });
+    card.appendChild(el("div", { class: "ov-block" },
+      el("h3", { class: "ov-h3" }, "Why it is not quantum-ready"),
+      why,
+      el("div", { class: "ov-actions" },
+        el("button", { class: "btn btn-outline", onClick: function () { act.go({ view: "exposure", risk: "shor", item: null }); } },
+          "Open the Shor-breakable list"))));
+  }
+
   if (st.blockers.length) {
     const list = el("ul", { class: "ov-blockers" });
     st.blockers.forEach(function (b) {
@@ -92,12 +106,12 @@ function counts(m, act) {
   });
   box.appendChild(list);
   box.appendChild(el("div", { class: "ov-share" },
-    lbl("PQ-safe share of the inventory"),
+    lbl("PQ-safe share of the algorithms. Dependencies are not counted"),
     total === 0
       ? el("p", { class: "ov-note" }, "No primitive in the inventory.")
       : el("div", { class: "fw-meter" },
           el("div", { class: "bar6" }, el("div", { class: "bar6-fill seg-safe", vars: { "--w": pct(m.counts.safe, total) } })),
-          el("div", { class: "m small muted" }, m.counts.safe + " of " + total))));
+          el("div", { class: "m small muted" }, m.counts.safe + " of " + plural(total, "algorithm", "algorithms")))));
   return box;
 }
 

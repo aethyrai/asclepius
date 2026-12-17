@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The dashboard is easier to read and act on.**
+  - "Not quantum-ready" lists its reasons, with a link to the Shor-breakable list.
+  - A card's target follows the use that the scan reported: ML-DSA (FIPS 204) for a signature,
+    ML-KEM (FIPS 203) for key exchange, both for a mixed use. An old TLS version targets TLS 1.3, a
+    weak MAC HMAC-SHA-256. The targets no longer name the parameter sets ML-KEM-1024 and ML-DSA-87.
+  - A path is shown relative to the scanned folder (`java/Sign.java:1`). The full path stays in the
+    tooltip.
+  - The share says that it counts algorithms and leaves out dependencies, so "2 of 8" no longer
+    disagrees with "9 primitives".
+  - The Exposure and Findings columns no longer run together, and "no score" stays on one line.
+
 - **The CBOM states the quantum level, the primitive and the parameter set.** In 0.2.1 a weakened
   asset (MD5, SHA-1, DES, RC4) had `nistQuantumSecurityLevel: 1`, the level of AES-128, and a
   post-quantum asset had no level.

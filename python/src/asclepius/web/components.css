@@ -53,12 +53,15 @@
 .tier { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
 .tier-text { font-family: var(--mono); font-size: var(--fs-s); }
 .table { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel-2); margin-top: 14px; }
-.thead, .trow { display: grid; grid-template-columns: 48px minmax(160px, 220px) 1fr 160px 170px 56px 72px; align-items: center; column-gap: 12px; padding: 0 16px; }
+.thead, .trow { display: grid; grid-template-columns: 48px minmax(160px, 220px) 1fr 160px 170px 88px 80px; align-items: center; column-gap: 12px; padding: 0 16px; }
 .thead { border-bottom: 1px solid var(--line); background: var(--panel); }
 .thead > div { font-family: var(--mono); font-size: var(--fs-xs); letter-spacing: .06em; color: var(--dim); padding: 10px 0; }
 .trow { width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line-soft); background: transparent; cursor: pointer; }
 .trow:hover { background: var(--raised); }
 .trow > div { padding: 13px 0; min-width: 0; }
+/* a column header and a short value never wrap into the next column */
+.thead > div { white-space: nowrap; }
+.trow > div.m { white-space: nowrap; }
 .cell-name { font-size: var(--fs-s); font-weight: 700; color: var(--text); }
 .cell-loc { font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-mod { font-size: var(--fs-xs); }
