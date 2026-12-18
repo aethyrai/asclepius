@@ -8,7 +8,7 @@ from a summary or from a vendor article.
 |---|---|---|
 | OMB Memorandum M-26-15 | [omb-m-26-15.md](omb-m-26-15.md) | The exposure score (threat horizon), the `omb-m-26-15` plan format |
 | NIST IR 8547 | [nist-ir-8547.md](nist-ir-8547.md) | The exposure score, the migration targets |
-| NSA CNSA 2.0 FAQ | [cnsa-2.0-faq.md](cnsa-2.0-faq.md) | The control list of `--framework cnsa-2.0` |
+| NSA CNSA 2.0 FAQ | [cnsa-2.0-faq.md](cnsa-2.0-faq.md) | The control list of `--framework cnsa-2.0`, the table of `--profile cnsa-2.0` (`profiles.py`) |
 | CMMC Assessment Guide, Level 2 | [cmmc-assessment-guide-l2.md](cmmc-assessment-guide-l2.md) | The control list of `--framework cmmc` |
 | FIPS 140-3 certificate #5581 and its security policy | [cmvp-5581-go-cryptographic-module.md](cmvp-5581-go-cryptographic-module.md) | The signer program (`signer/`) and its build script |
 

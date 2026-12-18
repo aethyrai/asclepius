@@ -1,6 +1,7 @@
 // The detail panel of one primitive (a CBOM entry). The item comes from the address (`item=`).
 import { el, frag } from "./dom.js";
 import { CWE, FIX_LABEL, fixTypeText } from "./model.js";
+import { statusTag } from "./profile.js";
 import { lbl, dotEl, kvRow, riskTone, locEl } from "./ui.js";
 
 export function findAsset(m, id) {
@@ -54,7 +55,7 @@ export function render(m, r, act) {
   a.occurrences.forEach(function (o) {
     const tags = [o.relevance, o.confidence !== "high" ? "confidence " + o.confidence : null, o.severity, o.ecosystem,
       o.packId ? "rules: " + o.packId : null, o.baselineStatus ? "baseline: " + o.baselineStatus : null,
-      o.target ? "scan: " + o.target : null, o.fixType ? "fix: " + FIX_LABEL[o.fixType] : null,
+      o.target ? "scan: " + o.target : null, o.fixType ? "fix: " + FIX_LABEL[o.fixType] : null, statusTag(o.profileStatus),
       o.exposureYears !== null ? (o.exposureYears > 0 ? "+" : "") + o.exposureYears + " y, " + o.exposureRole : null].filter(Boolean);
     occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56, o.display), el("span", { class: "occ-tags" }, tags.join(" · ")),
       o.certificate ? certBlock(o.certificate) : null));

@@ -1,5 +1,6 @@
 // Scan result and attestation to a view model. Pure: no DOM, no window. Every value comes from a
 // field of a loaded file; nothing here invents a metric.
+import { findingStatus } from "./profile.js";
 
 // CWE tags asclepius assigns per category (see report.py _CWE).
 export const CWE = {
@@ -187,6 +188,7 @@ export function normalize(result, attestation, migration) {
       exposureRole: f.exposure ? String(f.exposure.role || "") : null,
       fixType: FIX_LABEL[f.fix_type] ? f.fix_type : null,
       certificate: f.certificate && typeof f.certificate === "object" ? f.certificate : null,
+      profileStatus: findingStatus(f),
     });
     if (FIX_LABEL[f.fix_type]) g.fixTypes[f.fix_type] = (g.fixTypes[f.fix_type] || 0) + 1;
     g.modules[mod] = true;
@@ -236,6 +238,8 @@ export function normalize(result, attestation, migration) {
     },
     attestation: attestation || null,
     result: result || null,
+    // the report-only profile block: the attestation's (signed) wins over the scan result's
+    profile: (attestation && attestation.profile) || (result && result.profile) || null,
     migration: migration || null,
     cross: null,
     coverage: cov.block, coverageSource: cov.source, scopeStated: cov.block !== null,

@@ -49,6 +49,15 @@ post-quantum share a "CNSA 2.0" share.
 The signer of asclepius also uses ML-DSA-65. A signed statement of asclepius is not a CNSA 2.0
 signature. See [cmvp-5581-go-cryptographic-module.md](cmvp-5581-go-cryptographic-module.md).
 
+## The profile `--profile cnsa-2.0`
+
+`profiles.py` reads each finding against the table above. ML-KEM-1024 and ML-DSA-87 are
+"approved". LMS and XMSS are "approved for software and firmware signing only": the table puts them
+under "Algorithms Allowed in Specific Applications". SLH-DSA is "not approved" (page 11). A
+classical or weakened algorithm is not in the table. The table does not name a hybrid group, so a
+hybrid with ML-KEM-1024 is "not settled by the scan". The record holds no deadline quote, so the
+profile states no CNSA date.
+
 ## Ids in the code
 
 The table writes "AES" with "256-bit keys". The id `AES-256` in `frameworks.py` is composed from the

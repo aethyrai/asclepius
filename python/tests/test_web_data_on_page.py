@@ -31,7 +31,7 @@ NOT_SHOWN = {
 KEEP = {
     "category", "relevance", "role", "quantum_ready", "framework", "fail_on", "algorithm", "kind",
     "digest_truncated", "unreadable_truncated", "scanned", "truncated", "gates", "filled", "language",
-    "confidence", "severity", "target", "baseline_status", "certificate_parser", "plan_sections", "fix_type",
+    "confidence", "severity", "target", "baseline_status", "certificate_parser", "plan_sections", "fix_type", "cnsa",
 }
 
 
@@ -64,7 +64,7 @@ def outputs(tmp_path_factory):
     sec, pub = tmp / "k.sec", tmp / "k.pub"
     assert cli.main(["keygen", "--secret-out", str(sec), "--public-out", str(pub)]) == 0
     assert cli.main(["dashboard", str(tree), "--build", str(out), "--no-open", "--secret", str(sec),
-                     "--public", str(pub), "--framework", "omb-m-26-15"]) == 0
+                     "--public", str(pub), "--framework", "omb-m-26-15", "--profile", "cnsa-2.0"]) == 0
     docs = {name: json.loads((out / f"{name}.json").read_text()) for name in ("results", "attestation", "migration")}
     # optional fields that this tree does not produce
     res = docs["results"]

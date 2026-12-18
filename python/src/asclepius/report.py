@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from asclepius import __version__
+from asclepius import profiles as _profiles
 from asclepius import risk as _risk
 from asclepius.engine import SETTINGS_PREFIXES, Finding, finding_relevance, fix_type
 from asclepius.packs import Pack
@@ -98,6 +99,7 @@ UNREADABLE_CAP = 1000
 def build_result(
     pack: Pack, findings: list[Finding], targets: list[str], coverage: dict | None = None,
     gating: dict | None = None, risk: Scorer | None = None, unreadable: list[str] | None = None,
+    profile: str | None = None,
 ) -> dict:
     """`coverage` is the block of the signed attestation (`cli._coverage_block`): the same name and
     shape, so the two cannot differ. `unreadable` is the full list of paths that the scan could not
@@ -126,6 +128,7 @@ def build_result(
             d["relevance"] = finding_relevance(f.location, f.detail)
         if fix_type(f) is not None:      # the kind of work that removes the finding
             d["fix_type"] = fix_type(f)
+        d.update(_profiles.finding_fields(profile, f))   # report only: never changes a category
         if in_baseline_mode:
             d["baseline_status"] = "new" if id(f) in new_ids else "unchanged"
         if risk is not None:            # exposure score: sorts, never gates (see risk.py)
@@ -149,6 +152,8 @@ def build_result(
         result["gating"] = _public_gating(gating)
     if risk is not None:
         result["risk_inputs"] = risk.inputs()
+    if profile is not None:
+        result["profile"] = _profiles.block(profile, findings)
     return result
 
 
@@ -160,7 +165,8 @@ _SARIF_LEVEL = {"critical": "error", "high": "warning", "info": "note"}
 
 
 def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None,
-                 properties: dict[str, str] | None = None, risk: Scorer | None = None) -> str:
+                 properties: dict[str, str] | None = None, risk: Scorer | None = None,
+                 profile: str | None = None) -> str:
     """SARIF 2.1.0 — uploadable to GitHub code-scanning."""
     new_ids = gating.get("baseline", {}).get("_new_ids", frozenset()) if gating else frozenset()
     in_baseline_mode = bool(gating and "baseline" in gating)
@@ -188,6 +194,7 @@ def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None
             props["confidence"] = f.confidence
         if fix_type(f) is not None:
             props["fix_type"] = fix_type(f)
+        props.update(_profiles.finding_fields(profile, f))
         if risk is not None:
             e = risk.exposure(f)
             props["exposure_role"] = e.role

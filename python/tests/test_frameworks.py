@@ -222,13 +222,15 @@ def test_no_screen_plan_or_help_text_calls_the_pq_share_cnsa():
     """CNSA 2.0 approves ML-KEM-1024 and ML-DSA-87 only, and says that SLH-DSA is not part of it
     (docs/standards/cnsa-2.0-faq.md). The tool's PQ-safe share counts ML-KEM-768, ML-DSA-65, SLH-DSA
     and hybrids too, so no screen, plan or help text may call that share, a target or a deadline
-    "CNSA 2.0". The name is used only in the control list of `--framework cnsa-2.0`."""
+    "CNSA 2.0". The name is used only in the control list of `--framework cnsa-2.0` and in the
+    report-only profile (`--profile cnsa-2.0`: profiles.py and web/profile.js), which reads each
+    finding against the table itself."""
     assert "not part of CNSA" in (ROOT / "docs" / "standards" / "cnsa-2.0-faq.md").read_text()
     src = Path(cli.__file__).parent
     for name in ("cli.py", "migrate.py", "tui.py", "mitigation.py", "engine.py", "web/README.md"):
         text = (src / name).read_text()
         assert "CNSA" not in text.upper().replace("CNSA_TARGET", ""), name
-    assert "CNSA" not in web_source().upper(), "web/*.js, web/*.html"
+    assert "CNSA" not in web_source(exclude=("profile.js",)).upper(), "web/*.js, web/*.html"
 
 
 def test_examples_use_a_framework_that_attaches_controls(tree, tmp_path, capsys):

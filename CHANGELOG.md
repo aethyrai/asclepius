@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **`--profile cnsa-2.0`: a report-only reading against the CNSA 2.0 table.** On `pq-scan`,
+  `attest`, `migrate` and `dashboard`. The tool reports ML-KEM-768 and ML-DSA-65 as quantum-safe,
+  and CNSA 2.0 approves only ML-KEM-1024 and ML-DSA-87. A team that must meet CNSA 2.0 needs to see
+  that difference.
+  - Each finding gets a status: `approved`, `limited` (LMS or XMSS, for software and firmware
+    signing only), `not-approved` or `unknown` (a use in code names no parameter set; the table
+    does not name a hybrid group). JSON (`cnsa`), SARIF, the text report and the signed attestation
+    carry it, with a count block (`profile`) that names its source.
+  - The migration plan adds the CNSA 2.0 targets (ML-KEM-1024, ML-DSA-87, LMS or XMSS, AES-256,
+    SHA-384 or SHA-512). The dashboard shows a profile card, each status and the targets.
+  - Report only: the profile changes no category, exit code or `quantum_ready`. An unknown profile
+    name is refused (exit 2).
+  - The table is code that cites docs/standards/cnsa-2.0-faq.md, not rule-pack data: a custom pack
+    must not be able to declare an algorithm CNSA-approved. The record has no deadline quote, so
+    the profile states no CNSA date.
+
 - **Three new dashboard views for planning.**
   - **Certificates:** one card for each certificate, by fingerprint, from its inventory record. A
     classical certificate comes first, then the one that stays valid longest. A certificate that is

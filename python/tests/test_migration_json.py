@@ -168,8 +168,9 @@ def test_plan_data_is_the_interface_of_the_page(tree):
     data = migrate.plan_data(str(tree), "0.2.0", findings, risk.Scorer(), None, None)
     assert set(data) == {"tool", "type", "version", "path", "framework", "risk_inputs", "exposure_summary",
                          "counts", "languages", "primitives", "dependencies", "tls_settings", "inventory",
-                         "sections", "samples"}
-    assert data["inventory"] is None and data["counts"]["families"] == len(data["primitives"])
+                         "sections", "samples", "profile"}
+    assert data["inventory"] is None and data["profile"] is None
+    assert data["counts"]["families"] == len(data["primitives"])
     assert set(data["primitives"][0]["recommendation"]) == {"summary", "extra", "transition", "steps", "libraries"}
     assert migrate.plan_data(str(tree), "0.2.0", findings, risk.Scorer(), "omb-m-26-15", None)["sections"] == []
 

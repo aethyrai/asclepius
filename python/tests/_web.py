@@ -11,5 +11,5 @@ def web_files() -> list[Path]:
     return sorted([*WEB.glob("*.js"), *WEB.glob("*.html")])
 
 
-def web_source() -> str:
-    return "\n".join(p.read_text(encoding="utf-8") for p in web_files())
+def web_source(exclude: tuple[str, ...] = ()) -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in web_files() if p.name not in exclude)

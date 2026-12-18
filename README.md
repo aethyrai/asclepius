@@ -172,6 +172,12 @@ and TLS settings, and declared dependencies. It states:
 control row is evidence. It is not an assessment of the control. See
 [docs/standards](docs/standards/README.md).
 
+`--profile cnsa-2.0` (on `pq-scan`, `attest`, `migrate` and `dashboard`) also reads each finding
+against the CNSA 2.0 algorithm table: approved (ML-KEM-1024, ML-DSA-87), approved for software and
+firmware signing only (LMS, XMSS), not approved (every classical algorithm, ML-KEM-768, ML-DSA-65,
+SLH-DSA), or not settled by the scan (a use in code names no parameter set; a hybrid group). It is
+report only: it changes no category, exit code or `quantum_ready`. It states no CNSA date.
+
 For a statement, `asc verify` prints three things, each on its own: that the signature is valid, what the statement
 says about its signer, and that the second is the signer's own statement. Exit 0: accepted. Exit 1:
 not accepted. Exit 2: the tool cannot check.

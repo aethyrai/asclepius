@@ -21,6 +21,7 @@ from pathlib import Path
 
 from asclepius import frameworks
 from asclepius import mitigation as mit
+from asclepius import profiles as prof
 from asclepius.engine import ACTIONABLE_RELEVANCE, FIX_TYPES, Finding, finding_relevance, fix_type
 from asclepius.report import FIX_TYPE_LABELS, _clean
 from asclepius.risk import Exposure, Scorer, sort_key, summary_from_inputs
@@ -126,7 +127,7 @@ def _pairs(findings: list[Finding]) -> list[dict]:
 
 
 def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer | None = None,
-              framework: str | None = None, inventory: dict | None = None) -> dict:
+              framework: str | None = None, inventory: dict | None = None, profile: str | None = None) -> dict:
     """The migration plan as data: the source of migration.json, MIGRATION_PLAN.md and scaffold/."""
     scorer = scorer or Scorer()
     fams, deps = _group(findings, scorer)
@@ -136,6 +137,7 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
     return complete({
         "tool": "asclepius", "type": PLAN_TYPE, "version": version, "path": _clean(path),
         "framework": (framework or "").strip().lower() if omb else None,
+        "profile": profile,
         "risk_inputs": scorer.inputs(),
         "mentions": mentions,
         "primitives": [{"family": g["family"], "exposure": g["exposure"].as_dict(),
@@ -156,6 +158,7 @@ def core_of(data: dict) -> dict:
     """The part of a plan that the scan supplies. `complete(core_of(d)) == d` for a plan of the tool."""
     core = {k: data[k] for k in _CORE_KEYS}
     core["mentions"] = data["counts"]["mentions"]
+    core["profile"] = data["profile"]["name"] if data["profile"] else None
     core["primitives"] = [{k: p[k] for k in ("family", "exposure", "locations", "fix_types")}
                           for p in data["primitives"]]
     return core
@@ -199,6 +202,7 @@ def complete(core: dict) -> dict:
         "tls_settings": core["tls_settings"], "inventory": core["inventory"], "samples": samples,
     }
     data["sections"] = _omb_sections(data) if core["framework"] else []
+    data["profile"] = prof.plan_section(core["profile"]) if core["profile"] else None
     return data
 
 
@@ -264,7 +268,10 @@ def _omb_sections(d: dict) -> list[dict]:
 
 def render_markdown(d: dict) -> str:
     """MIGRATION_PLAN.md from the plan data, as a deterministic Markdown string."""
-    return _render_omb(d) if d["sections"] else _render_plain(d)
+    text = _render_omb(d) if d["sections"] else _render_plain(d)
+    if d["profile"]:
+        text = text.rstrip("\n") + "\n" + "\n".join(prof.render_plan_section(d["profile"])) + "\n"
+    return text
 
 
 def _render_omb(d: dict) -> str:
@@ -385,11 +392,11 @@ def format_json(d: dict) -> str:
 
 def write_migration(outdir: str | Path, path: str, findings: list[Finding], version: str,
                     scorer: Scorer | None = None, framework: str | None = None,
-                    inventory: dict | None = None) -> dict:
+                    inventory: dict | None = None, profile: str | None = None) -> dict:
     """Write migration.json, MIGRATION_PLAN.md and scaffold/ into outdir, all from ONE plan. Returns
     a manifest. Never touches source."""
     outdir = Path(outdir)
-    data = plan_data(path, version, findings, scorer, framework, inventory)
+    data = plan_data(path, version, findings, scorer, framework, inventory, profile)
     outdir.mkdir(parents=True, exist_ok=True)
     (outdir / "migration.json").write_text(format_json(data), encoding="utf-8")
     (outdir / "MIGRATION_PLAN.md").write_text(render_markdown(data), encoding="utf-8")

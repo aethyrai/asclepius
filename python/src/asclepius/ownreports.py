@@ -41,7 +41,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import engine, frameworks, migrate, mitigation, report, risk, signing, texts
+from . import engine, frameworks, migrate, mitigation, profiles, report, risk, signing, texts
 
 _MAX_PROPERTY = 16_384
 _CATEGORIES = frozenset(("quantum-vulnerable", "quantum-weakened", "quantum-safe", "quantum-dependency"))
@@ -430,6 +430,13 @@ _COVERAGE = _map({
         "unclassified_config_algorithms": _UNCLASSIFIED, "templated_settings": _LINES,
         "settings_note": _const(texts.SETTINGS_NOTE), "certificate_parser": "cert-parser"})
 
+_CNSA = ("enum", frozenset(profiles.STATUSES))
+# the count block of a report-only profile: fixed sentences, counts
+_PROFILE = _map({"name": ("enum", frozenset(profiles.PROFILES)), "approved": "int", "limited": "int",
+                 "not_approved": "int", "unknown": "int", "source": _const(profiles.SOURCE),
+                 "note": _const(profiles.NOTE)},
+                ("name", "approved", "limited", "not_approved", "unknown", "source", "note"))
+
 _ATTESTATION = _map({
     "schema_version": _const("3"), "tool": _const("asclepius"), "version": "version",
     "type": _const("pq-readiness-attestation"), "timestamp": "time",
@@ -439,8 +446,9 @@ _ATTESTATION = _map({
     "coverage": _COVERAGE,
     "readiness_criterion": _const(texts.READINESS_CRITERION),
     "summary": _map({"quantum_vulnerable": "int", "quantum_weakened": "int", "quantum_safe": "int"}),
-    "findings": ("list", _map({"category": _CAT, "detail": "detail", "location": "location", "exposure": _EXPOSURE},
-                              ("category", "detail", "location"))),
+    "findings": ("list", _map({"category": _CAT, "detail": "detail", "location": "location", "exposure": _EXPOSURE,
+                               "cnsa": _CNSA}, ("category", "detail", "location"))),
+    "profile": _PROFILE,
     "risk_inputs": _RISK, "cbom": _map({"file": "path", "sha256": "sha"}),
     "framework": ("enum", frozenset(frameworks.CONTROLS)), "controls": ("controls",),
     "plan_sections": ("list", ("enum", frozenset(frameworks.OMB_M_26_15_SECTIONS))),
@@ -460,7 +468,7 @@ _RESULT = _map({
         "relevance": _const("source", "cert", "settings", "infra", "test", "doc", "config", "data"),
         "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE,
         "certificate": ("anymap",),        # checked against the certificate file: _certificate_ok
-        "fix_type": ("enum", frozenset(engine.FIX_TYPES))},
+        "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA},
         ("category", "detail", "location")))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that
     # the scan could not read cannot always be shown to exist)
@@ -468,6 +476,7 @@ _RESULT = _map({
     "gating": _map({"fail_on": _const("critical", "high", "never"), "suppressed": "int",
                     "baseline": _map({"path": "path", "new": "int", "unchanged": "int", "fixed": "int"})}),
     "risk_inputs": _RISK, "pack_file": "pack-file", "pack_sha256": "sha", "ast_scan": "bool",
+    "profile": _PROFILE,
 }, ("tool", "version", "pack", "targets_scanned", "indicators_found", "clean", "findings"))
 
 _CBOM = _map({
@@ -508,7 +517,7 @@ _SARIF = _map({
             "message": _map({"text": ("sarif-message",)}, ("text",)),
             "properties": _map({"severity": _const("critical", "high", "info"), "target": _TARGET, "pack": "pack-id",
                                 "ecosystem": "eco", "confidence": _const("high", "low"),
-                                "fix_type": ("enum", frozenset(engine.FIX_TYPES)),
+                                "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA,
                                 "exposure_role": ("enum", _ROLES), "exposure_years": ("or", "int", "null")}),
             "baselineState": _const("new", "unchanged"),
             "locations": ("list", _map({"physicalLocation": _map({"artifactLocation": _map({"uri": "location"})})}))})),
@@ -525,6 +534,7 @@ _MIGRATION_CORE = _map({
     "framework": ("or", ("enum", frozenset(k for k in frameworks.CONTROLS if frameworks.migration_sections(k))),
                   "null"),
     "risk_inputs": _RISK, "mentions": "int",
+    "profile": ("or", ("enum", frozenset(profiles.PROFILES)), "null"),
     "primitives": ("list", _map({"family": ("enum", frozenset(mitigation.FAMILIES)), "exposure": _EXPOSURE,
                                  "locations": ("list", "location"),
                                  # a plan family holds no dependency: never "upgrade"
@@ -538,7 +548,7 @@ _MIGRATION_CORE = _map({
         "vulnerable": "int", "weakened": "int", "safe": "int"},
         ("pack_id", "pack_sha256", "scans", "excluded_classes", "vulnerable", "weakened", "safe")), "null"),
 }, ("tool", "type", "version", "path", "framework", "risk_inputs", "mentions", "primitives", "dependencies",
-    "tls_settings", "inventory"))
+    "tls_settings", "inventory", "profile"))
 
 
 def _score_ok(exposure: dict, inputs: dict) -> bool:

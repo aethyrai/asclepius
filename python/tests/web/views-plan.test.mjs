@@ -139,3 +139,40 @@ test("a hostile record is text: a non-string field shows as not stated", () => {
   assert.equal(rows[0].notAfter, "not stated");
   assert.equal(rows[0].pastDeadline, false);
 });
+
+// ---- the report-only profile: the page names it only when a loaded file has a profile block ----
+const migrationView = await webModule("view-migration.js");
+const detailPanel = await webModule("panel-detail.js");
+const PROFILE = { name: "cnsa-2.0", approved: 1, limited: 0, not_approved: 2, unknown: 1,
+  source: "NSA, CNSA 2.0 FAQ Ver. 2.2", note: "Report only." };
+
+test("no profile block: no CNSA word on the migration view or the detail panel", () => {
+  const m = normalize({ findings: [{ category: "quantum-vulnerable", detail: RSA, location: "/s/a.py:1", relevance: "source" }] }, null);
+  const t = text(migrationView.render(m, { ...DEFAULTS, view: "migration" }, spy())) +
+    text(detailPanel.render(m, { ...DEFAULTS, item: m.assets[0].id }, { closeItem() {}, go() {} }));
+  assert.doesNotMatch(t, /CNSA/);
+});
+
+test("a profile block: the card, each status tag and the plan targets", () => {
+  const m = normalize({ profile: PROFILE, findings: [
+    { category: "quantum-vulnerable", detail: RSA, location: "/s/a.py:1", relevance: "source", cnsa: "not-approved" }] },
+  null, { profile: { name: "cnsa-2.0", note: "Report only.", source: "FAQ", targets: [{ use: "Key establishment", target: "ML-KEM-1024 (FIPS 203)" }] } });
+  const t = text(migrationView.render(m, { ...DEFAULTS, view: "migration" }, spy()));
+  assert.match(t, /CNSA 2\.0 profile \(report only\)/);
+  assert.match(t, /1 of 4 uses approved by its table/);
+  assert.match(t, /ML-KEM-1024 \(FIPS 203\)/);
+  const d = text(detailPanel.render(m, { ...DEFAULTS, item: m.assets[0].id }, { closeItem() {}, go() {} }));
+  assert.match(d, /CNSA 2\.0: not approved/);
+});
+
+test("the signed block of the attestation wins over the block of the scan result", () => {
+  const m = normalize({ profile: { ...PROFILE, approved: 9 }, findings: [] }, { profile: PROFILE });
+  assert.equal(m.profile.approved, 1);
+});
+
+test("an unknown profile name shows nothing", async () => {
+  const { profileCard, planProfile, statusTag } = await webModule("profile.js");
+  assert.equal(profileCard({ name: "other" }), null);
+  assert.equal(planProfile(null), null);
+  assert.equal(statusTag("made-up"), null);
+});

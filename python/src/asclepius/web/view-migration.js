@@ -1,6 +1,7 @@
 // Migration: the inventory by transition state, filtered by module.
 import { el } from "./dom.js";
 import { relLocation, fixTypeText } from "./model.js";
+import { profileCard, planProfile } from "./profile.js";
 import { dotEl, pct, locEl, sourceTag, plural, kvRow, lbl } from "./ui.js";
 
 export function render(m, r, act) {
@@ -24,6 +25,9 @@ export function render(m, r, act) {
       el("div", { class: "seg seg-safe", vars: { "--w": pct(m.counts.safe, total) } }),
       el("div", { class: "seg seg-grover", vars: { "--w": pct(m.counts.grover, total) } }),
       el("div", { class: "seg seg-shor", vars: { "--w": pct(m.counts.shor, total) } }))));
+
+  const pc = profileCard(m.profile);
+  if (pc) page.appendChild(pc);
 
   const chips = el("div", { class: "chips chips-loose", role: "group", "aria-label": "Filter by module" });
   m.modules.forEach(function (n) {
@@ -88,6 +92,9 @@ function plan(m) {
     card.appendChild(locs);
     box.appendChild(card);
   });
+
+  const pp = planProfile(p.profile);
+  if (pp) box.appendChild(pp);
 
   const extra = el("div", { class: "plan-card" }, el("h3", { class: "fw-name" }, "Dependencies and settings"));
   (p.dependencies || []).forEach(function (d) { extra.appendChild(kvRow(String(d.detail), relLocation(d.location, m.meta.roots))); });
