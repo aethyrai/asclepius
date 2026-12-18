@@ -310,6 +310,18 @@ asc pq-scan . --write-baseline asclepius-baseline.json
 asc pq-scan . --baseline asclepius-baseline.json --fail-on-vulnerable
 ```
 
+To record a decision for each finding (open, accepted, in progress, done) with an owner and a note:
+
+```
+asc pq-scan . --write-status asclepius-status.yml    # adds each new finding as `open`
+asc pq-scan . --status asclepius-status.yml          # shows each state; also on `asc dashboard`
+```
+
+An entry names a finding by its fingerprint: the rule text, the path relative to the scan root and
+the text of the line. A moved line keeps its entry. A state never changes a gate or `quantum_ready`:
+"accepted" is a decision, not a fix. Only `--status` loads the file: the scanned tree never supplies
+one. A malformed file exits 2. SARIF carries the fingerprint in `partialFingerprints`.
+
 A line with the marker `pq-allow` is not reported as a finding. The scan lists each line where the
 marker hides a finding, in each output and in the signed coverage. A signed attestation does not say
 "ready" while such a line exists.

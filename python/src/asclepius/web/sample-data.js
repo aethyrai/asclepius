@@ -22,6 +22,7 @@ export const ASC_SAMPLE = {
         "confidence": "low",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:2c9ba7ecf4a51372",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -36,6 +37,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:39e25fd5389b8c31",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -50,6 +52,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:18ecf9e8db40c8a6",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -64,6 +67,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:3bfe6359a200342b",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -78,6 +82,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:73f60f61187a7187",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -91,6 +96,7 @@ export const ASC_SAMPLE = {
         "location": "pqc-migrated/kex.py:1",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fingerprint": "fp:fcae41ed57dbd029",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -104,6 +110,7 @@ export const ASC_SAMPLE = {
         "location": "pqc-migrated/kex.py:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fingerprint": "fp:3658911572a5be75",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -117,6 +124,7 @@ export const ASC_SAMPLE = {
         "location": "pqc-migrated/backup.rs:1",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fingerprint": "fp:9b7f8311957ac072",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -130,6 +138,7 @@ export const ASC_SAMPLE = {
         "location": "pqc-migrated/backup.rs:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fingerprint": "fp:1c685a63a01336b4",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -145,6 +154,7 @@ export const ASC_SAMPLE = {
         "confidence": "low",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:abac485f73afc4d5",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -159,6 +169,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "source",
         "fix_type": "code",
+        "fingerprint": "fp:c0191d9141899fc8",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -174,6 +185,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "doc",
         "fix_type": "upgrade",
+        "fingerprint": "fp:b26d46b2561dc9b0",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -189,6 +201,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "relevance": "doc",
         "fix_type": "upgrade",
+        "fingerprint": "fp:a42ada4f80428194",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -307,7 +320,7 @@ export const ASC_SAMPLE = {
     "tool": "asclepius",
     "version": "0.2.1",
     "type": "pq-readiness-attestation",
-    "timestamp": "2026-12-18T17:50:09Z",
+    "timestamp": "2026-12-18T17:57:08Z",
     "subject": {
       "path": "quantum-estate",
       "files_scanned": 8,
@@ -637,11 +650,11 @@ export const ASC_SAMPLE = {
         "program": "asclepius-signer 0.2.0",
         "platform": "linux/amd64"
       },
-      "key_id": "sha256:f4672af907c31ded"
+      "key_id": "sha256:5df2b0ab5f1d1d61"
     },
     "cbom": {
       "file": "attestation.cbom.json",
-      "sha256": "sha256:ced2190fe0721cdb12fa428d3c30061a643483bd0f92180ccea42b03ee9d3e98"
+      "sha256": "sha256:5e5a65f44a8a3b132772ab6f0f2e65b715950c01f2bdd920d32df5060f4a3d5b"
     }
   }
 };

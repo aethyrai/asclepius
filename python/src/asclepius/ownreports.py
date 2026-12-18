@@ -41,7 +41,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import engine, frameworks, migrate, mitigation, profiles, report, risk, signing, texts
+from . import engine, frameworks, migrate, mitigation, profiles, report, risk, signing, status, texts
 
 _MAX_PROPERTY = 16_384
 _CATEGORIES = frozenset(("quantum-vulnerable", "quantum-weakened", "quantum-safe", "quantum-dependency"))
@@ -60,6 +60,7 @@ _RE = {
     "eco": re.compile(r"[a-z0-9]{0,12}"),
     "bom-ref": re.compile(r"(?:crypto|dep|cert)-[0-9]{1,6}-[a-z0-9\-]{0,160}"),
     "sha": re.compile(r"sha256:[0-9a-f]{16,64}"),
+    "fingerprint": status.FINGERPRINT,
     "cert-parser": re.compile(r"(?:not installed|cryptography [0-9]{1,3}(?:\.[0-9]{1,3}){0,3}[0-9A-Za-z.+\-]{0,12})"),
     "time": re.compile(r"[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z"),
     "version": re.compile(r"[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?(?:[.\-+][0-9A-Za-z.]{1,20})?"),
@@ -362,6 +363,24 @@ def _certificate_component_ok(comp: dict) -> bool:
     return False
 
 
+def _tracking_ok(data: dict) -> bool:
+    """The state, owner and note of each finding of a result are text from a status file. They are
+    accepted only when the file at `tracking.path`, with the hash that the result states, gives the
+    same entry for the finding's fingerprint."""
+    stated = [f for f in data["findings"] if "status" in f]
+    tracked = data.get("tracking")
+    if tracked is None:
+        return not stated
+    try:
+        entries, sha = status.load(tracked["path"])
+    except status.StatusError:
+        return False
+    if sha != tracked["sha256"]:
+        return False
+    clean = {k: {kk: report._clean(vv) for kk, vv in v.items()} for k, v in entries.items()}
+    return all(clean.get(f.get("fingerprint", "")) == f["status"] for f in stated)
+
+
 def _component_ok(comp: dict, ctx: Context) -> bool:
     """The NAME of a CBOM component, by the details that the component itself states.
 
@@ -468,7 +487,8 @@ _RESULT = _map({
         "relevance": _const("source", "cert", "settings", "infra", "test", "doc", "config", "data"),
         "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE,
         "certificate": ("anymap",),        # checked against the certificate file: _certificate_ok
-        "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA},
+        "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA, "fingerprint": "fingerprint",
+        "status": ("anymap",)},            # checked against the status file: _tracking_ok
         ("category", "detail", "location")))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that
     # the scan could not read cannot always be shown to exist)
@@ -477,6 +497,9 @@ _RESULT = _map({
                     "baseline": _map({"path": "path", "new": "int", "unchanged": "int", "fixed": "int"})}),
     "risk_inputs": _RISK, "pack_file": "pack-file", "pack_sha256": "sha", "ast_scan": "bool",
     "profile": _PROFILE,
+    "tracking": _map({"path": "path", "sha256": "sha", "entries": "int", "open": "int", "accepted": "int",
+                      "in_progress": "int", "done_but_found": "int", "not_found": "int"},
+                     ("path", "sha256", "entries", "open", "accepted", "in_progress", "done_but_found", "not_found")),
 }, ("tool", "version", "pack", "targets_scanned", "indicators_found", "clean", "findings"))
 
 _CBOM = _map({
@@ -518,8 +541,10 @@ _SARIF = _map({
             "properties": _map({"severity": _const("critical", "high", "info"), "target": _TARGET, "pack": "pack-id",
                                 "ecosystem": "eco", "confidence": _const("high", "low"),
                                 "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA,
+                                "status": ("enum", frozenset(status.STATES)),
                                 "exposure_role": ("enum", _ROLES), "exposure_years": ("or", "int", "null")}),
             "baselineState": _const("new", "unchanged"),
+            "partialFingerprints": _map({"asclepius/v1": "fingerprint"}, ("asclepius/v1",)),
             "locations": ("list", _map({"physicalLocation": _map({"artifactLocation": _map({"uri": "location"})})}))})),
         "properties": ("propmap",)}, ("tool", "results"))),
 }, ("$schema", "version", "runs"))
@@ -602,7 +627,7 @@ def report_kind(data: Any, ctx: Context | None = None) -> str | None:
     ctx = ctx or _bundled_context()
     if _valid(data, _ATTESTATION, ctx):
         return "attestation"
-    if _valid(data, _RESULT, ctx):
+    if _valid(data, _RESULT, ctx) and _tracking_ok(data):
         return "result"
     if _valid(data, _CBOM, ctx) and all(_component_ok(c, ctx) for c in data["components"]):
         return "cbom"

@@ -1,6 +1,6 @@
 // The detail panel of one primitive (a CBOM entry). The item comes from the address (`item=`).
 import { el, frag } from "./dom.js";
-import { CWE, FIX_LABEL, fixTypeText } from "./model.js";
+import { CWE, FIX_LABEL, STATE_LABEL, fixTypeText } from "./model.js";
 import { statusTag } from "./profile.js";
 import { lbl, dotEl, kvRow, riskTone, locEl } from "./ui.js";
 
@@ -58,6 +58,9 @@ export function render(m, r, act) {
       o.target ? "scan: " + o.target : null, o.fixType ? "fix: " + FIX_LABEL[o.fixType] : null, statusTag(o.profileStatus),
       o.exposureYears !== null ? (o.exposureYears > 0 ? "+" : "") + o.exposureYears + " y, " + o.exposureRole : null].filter(Boolean);
     occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56, o.display), el("span", { class: "occ-tags" }, tags.join(" · ")),
+      o.status ? el("div", { class: "occ-cert" }, kvRow("Status", STATE_LABEL[o.status.state] + (o.status.owner ? ", " + o.status.owner : "")),
+        o.status.note ? kvRow("Note", o.status.note) : null) : null,
+      o.fingerprint ? el("span", { class: "occ-tags m" }, "id " + o.fingerprint) : null,
       o.certificate ? certBlock(o.certificate) : null));
   });
   const cwes = (CWE[a.category] || []).join(", ") || "none";

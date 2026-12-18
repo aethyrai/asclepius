@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **A status file keeps the decisions of the team.** The scan is stateless, so a team had no place
+  to record that a finding is accepted, in progress or done, or who owns it.
+  - Each finding has a `fingerprint` (JSON, and SARIF `partialFingerprints`): the rule text, the
+    path relative to the scan root and the text of the line. A moved line, or a moved tree, keeps it.
+  - `asc pq-scan --write-status FILE` adds each new finding as `open` and keeps each entry that is
+    there. `--status FILE` (on `pq-scan` and `dashboard`) shows the state, owner and note of each
+    finding, and a `tracking` block counts them, the "done" findings that the scan still finds, and
+    the entries whose finding is gone.
+  - A state never changes a gate or `quantum_ready`. Only `--status` loads the file: the scanned
+    tree never supplies one. A malformed, missing or oversized file exits 2.
+  - A report with states counts as the tool's own output only when the status file at its path,
+    with its hash, gives the same entries.
+
 - **`--profile cnsa-2.0`: a report-only reading against the CNSA 2.0 table.** On `pq-scan`,
   `attest`, `migrate` and `dashboard`. The tool reports ML-KEM-768 and ML-DSA-65 as quantum-safe,
   and CNSA 2.0 approves only ML-KEM-1024 and ML-DSA-87. A team that must meet CNSA 2.0 needs to see

@@ -18,6 +18,7 @@
       "confidence": "low",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:2c9ba7ecf4a51372",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -32,6 +33,7 @@
       "pack_id": "pq-readiness",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:39e25fd5389b8c31",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11
@@ -46,6 +48,7 @@
       "pack_id": "pq-readiness",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:18ecf9e8db40c8a6",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -60,6 +63,7 @@
       "pack_id": "pq-readiness",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:3bfe6359a200342b",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -74,6 +78,7 @@
       "pack_id": "pq-readiness",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:73f60f61187a7187",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -87,6 +92,7 @@
       "location": "pqc-migrated/kex.py:1",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fingerprint": "fp:fcae41ed57dbd029",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -100,6 +106,7 @@
       "location": "pqc-migrated/kex.py:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fingerprint": "fp:3658911572a5be75",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -113,6 +120,7 @@
       "location": "pqc-migrated/backup.rs:1",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fingerprint": "fp:9b7f8311957ac072",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -126,6 +134,7 @@
       "location": "pqc-migrated/backup.rs:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fingerprint": "fp:1c685a63a01336b4",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -141,6 +150,7 @@
       "confidence": "low",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:abac485f73afc4d5",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -155,6 +165,7 @@
       "pack_id": "pq-readiness",
       "relevance": "source",
       "fix_type": "code",
+      "fingerprint": "fp:c0191d9141899fc8",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -170,6 +181,7 @@
       "pack_id": "pq-readiness",
       "relevance": "doc",
       "fix_type": "upgrade",
+      "fingerprint": "fp:b26d46b2561dc9b0",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11
@@ -185,6 +197,7 @@
       "pack_id": "pq-readiness",
       "relevance": "doc",
       "fix_type": "upgrade",
+      "fingerprint": "fp:a42ada4f80428194",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11

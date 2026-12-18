@@ -99,6 +99,12 @@ export function relLocation(location, targets) {
   }
   return loc;
 }
+// The state of a finding in the status file (`status` of a finding): open, accepted, in progress, done.
+export const STATE_LABEL = { open: "open", accepted: "accepted", "in-progress": "in progress", done: "marked done, still found" };
+function statusOfFinding(s) {
+  if (!s || typeof s !== "object" || !STATE_LABEL[s.state]) return null;
+  return { state: s.state, owner: typeof s.owner === "string" ? s.owner : "", note: typeof s.note === "string" ? s.note : "" };
+}
 // "change code (2), change a setting (1)": the fix types of a count map, in the order of FIX_LABEL.
 export function fixTypeText(counts) {
   var c = counts && typeof counts === "object" ? counts : {};
@@ -189,6 +195,8 @@ export function normalize(result, attestation, migration) {
       fixType: FIX_LABEL[f.fix_type] ? f.fix_type : null,
       certificate: f.certificate && typeof f.certificate === "object" ? f.certificate : null,
       profileStatus: findingStatus(f),
+      fingerprint: typeof f.fingerprint === "string" ? f.fingerprint : null,
+      status: statusOfFinding(f.status),
     });
     if (FIX_LABEL[f.fix_type]) g.fixTypes[f.fix_type] = (g.fixTypes[f.fix_type] || 0) + 1;
     g.modules[mod] = true;
@@ -240,6 +248,7 @@ export function normalize(result, attestation, migration) {
     result: result || null,
     // the report-only profile block: the attestation's (signed) wins over the scan result's
     profile: (attestation && attestation.profile) || (result && result.profile) || null,
+    tracking: result && result.tracking && typeof result.tracking === "object" ? result.tracking : null,
     migration: migration || null,
     cross: null,
     coverage: cov.block, coverageSource: cov.source, scopeStated: cov.block !== null,

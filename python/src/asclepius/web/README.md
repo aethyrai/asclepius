@@ -21,7 +21,9 @@ Run one command and a dashboard opens in your browser. It has four views:
 5. **Deadlines** — by year: the scan year, the key-establishment and signature deadlines of the
    exposure score with the findings for each, and the expiry of each classical certificate.
 6. **Changes** — new, unchanged and fixed findings against a baseline file
-   (`asc dashboard . --baseline asclepius-baseline.json`), with each new finding.
+   (`asc dashboard . --baseline asclepius-baseline.json`), with each new finding, and the states of
+   the status file (`asc dashboard . --status asclepius-status.yml`). The detail panel shows the
+   state, owner, note and fingerprint of each location.
 7. **Evidence** — the attestation as the file states it, the signing module that it names, the
    integrity check, and the disclosed scope: which directories were skipped, how deep the scan
    looked, and what it does not cover. The module block is the signer's own statement. The page

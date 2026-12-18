@@ -404,6 +404,8 @@ class Finding:
     role: str = field(default="", compare=False)
     # the inventory record of a parsed certificate (`certificate_record`), else None. Not part of ==.
     certificate: dict | None = field(default=None, compare=False)
+    # the stable id of the finding (status.fingerprints), set by the scan of a tree. Not part of ==.
+    fingerprint: str = field(default="", compare=False)
     # NB: ecosystem/pack_id/confidence participate in the auto-generated __eq__/__hash__.
     # Baseline identity intentionally uses policy.finding_key (category/detail/location), NOT
     # ==, so it is unaffected. Don't dedup findings with set()/== across packs without care.

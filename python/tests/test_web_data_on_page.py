@@ -31,7 +31,8 @@ NOT_SHOWN = {
 KEEP = {
     "category", "relevance", "role", "quantum_ready", "framework", "fail_on", "algorithm", "kind",
     "digest_truncated", "unreadable_truncated", "scanned", "truncated", "gates", "filled", "language",
-    "confidence", "severity", "target", "baseline_status", "certificate_parser", "plan_sections", "fix_type", "cnsa",
+    "confidence", "severity", "target", "baseline_status", "certificate_parser", "plan_sections", "fix_type",
+    "cnsa", "state",
 }
 
 
@@ -63,8 +64,15 @@ def outputs(tmp_path_factory):
     _add_certificate_and_settings(tree)
     sec, pub = tmp / "k.sec", tmp / "k.pub"
     assert cli.main(["keygen", "--secret-out", str(sec), "--public-out", str(pub)]) == 0
+    st = tmp / "status.yml"          # a status file with one decision: the status fields on the page
+    assert cli.main(["pq-scan", str(tree), "--write-status", str(st)]) == 0
+    from asclepius import packs, status
+    entries = packs.safe_load_yaml(st.read_text())
+    entries["findings"][0].update(status="accepted", owner="pki-team", note="tracked in PKI-12")
+    st.write_text(status.dump(entries))
     assert cli.main(["dashboard", str(tree), "--build", str(out), "--no-open", "--secret", str(sec),
-                     "--public", str(pub), "--framework", "omb-m-26-15", "--profile", "cnsa-2.0"]) == 0
+                     "--public", str(pub), "--framework", "omb-m-26-15", "--profile", "cnsa-2.0",
+                     "--status", str(st)]) == 0
     docs = {name: json.loads((out / f"{name}.json").read_text()) for name in ("results", "attestation", "migration")}
     # optional fields that this tree does not produce
     res = docs["results"]

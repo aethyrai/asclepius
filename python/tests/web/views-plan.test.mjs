@@ -176,3 +176,25 @@ test("an unknown profile name shows nothing", async () => {
   assert.equal(planProfile(null), null);
   assert.equal(statusTag("made-up"), null);
 });
+
+// ---- the status file: the state of each finding, and the counts on the Changes view ----
+test("the changes view shows the status file, and the command when there is none", () => {
+  const tracking = { path: "status.yml", sha256: "sha256:ab", entries: 3, open: 1, accepted: 1, in_progress: 0, done_but_found: 1, not_found: 1 };
+  const t = text(changes.render(normalize({ tracking, findings: [] }, null), { ...DEFAULTS }, spy()));
+  for (const want of ["status.yml", "3 entries", "1 finding is marked done and still found", "1 entry names a finding that the scan did not find"]) {
+    assert.ok(t.includes(want), want);
+  }
+  assert.match(text(changes.render(normalize({ findings: [] }, null), { ...DEFAULTS }, spy())), /--write-status/);
+});
+
+test("the detail panel shows the state, owner, note and id of a location", () => {
+  const m = normalize({ findings: [{ category: "quantum-vulnerable", detail: RSA, location: "/s/a.py:1", relevance: "source",
+    fingerprint: "fp:0123456789abcdef", status: { state: "accepted", owner: "pki-team", note: "PKI-12" } }] }, null);
+  const d = text(detailPanel.render(m, { ...DEFAULTS, item: m.assets[0].id }, { closeItem() {}, go() {} }));
+  for (const want of ["accepted, pki-team", "PKI-12", "id fp:0123456789abcdef"]) assert.ok(d.includes(want), want);
+});
+
+test("a state that the page does not know is not shown", () => {
+  const m = normalize({ findings: [{ category: "quantum-vulnerable", detail: RSA, location: "/s/a.py:1", status: { state: "wontfix" } }] }, null);
+  assert.equal(m.assets[0].occurrences[0].status, null);
+});
