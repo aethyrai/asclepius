@@ -6,6 +6,9 @@ const TABS = [
   { key: "overview", label: "Overview" },
   { key: "exposure", label: "Exposure" },
   { key: "migration", label: "Migration" },
+  { key: "certificates", label: "Certificates" },
+  { key: "deadlines", label: "Deadlines" },
+  { key: "changes", label: "Changes" },
   { key: "evidence", label: "Evidence" },
 ];
 

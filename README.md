@@ -249,7 +249,8 @@ section says "NOT FILLED BY THE SCAN".
 asc dashboard .      # a local web page on 127.0.0.1
 asc dashboard . --build site    # write the page and its data to a directory
 asc dashboard --serve site      # show that directory later: no scan, no file written
-asc tui .            # the same views in a terminal
+asc dashboard . --baseline asclepius-baseline.json   # the Changes view: new, unchanged, fixed
+asc tui .            # the main views in a terminal
 ```
 
 A built directory does not open from disk: the page is a set of JavaScript modules, and a browser

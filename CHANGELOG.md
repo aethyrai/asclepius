@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Three new dashboard views for planning.**
+  - **Certificates:** one card for each certificate, by fingerprint, from its inventory record. A
+    classical certificate comes first, then the one that stays valid longest. A certificate that is
+    valid after the signature deadline is marked.
+  - **Deadlines:** by year, the scan year, the key-establishment and signature deadlines of the
+    exposure score with the number of findings for each, and the expiry year of each classical
+    certificate. A finding with no stated role has the key-establishment deadline, as in the
+    score. The page shows no year when the scan states no risk inputs.
+  - **Changes:** new, unchanged and fixed findings against a baseline file, and each new finding.
+    `asc dashboard` has a new option, `--baseline FILE`. A missing baseline file is an error (exit
+    2), not "every finding is new".
+
 - **Each finding states the kind of work that removes it.** A team plans the work by kind: a setting
   ships with a deploy, a certificate needs a re-issue, code needs a release, a library needs an
   upgrade.

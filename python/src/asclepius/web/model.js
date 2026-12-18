@@ -348,3 +348,91 @@ export function reconstructResult(model) {
   });
   return { tool: model.meta.tool, version: model.meta.version, pack: model.meta.pack, targets_scanned: model.meta.targets, findings: fs, clean: model.meta.clean, indicators_found: model.meta.indicators };
 }
+
+// ---- the planning views: Certificates, Deadlines, Changes ----
+function str(v) { return typeof v === "string" && v ? v : "not stated"; }
+function year(v) { return typeof v === "string" && /^[0-9]{4}-/.test(v) ? parseInt(v.slice(0, 4), 10) : null; }
+function horizons(m) {
+  var ri = m.result && m.result.risk_inputs, h = ri && ri.horizon;
+  if (!h || typeof h !== "object" || !Number.isInteger(h.key_establishment) || !Number.isInteger(h.signature)) return null;
+  return { kex: h.key_establishment, sig: h.signature, now: Number.isInteger(ri.scan_year) ? ri.scan_year : null,
+    source: typeof ri.horizon_source === "string" ? ri.horizon_source : "" };
+}
+
+// One row for each certificate (by fingerprint), from the `certificate` record of its findings. A
+// classical certificate first, then the one that stays valid longest: it is trusted past the deadline.
+export function certInventory(m) {
+  var by = {}, out = [], h = horizons(m);
+  m.assets.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      var c = o.certificate;
+      if (!c) return;
+      var key = str(c.sha256) + "|" + (typeof c.sha256 === "string" ? "" : o.location);
+      if (!by[key]) {
+        var y = year(c.not_after);
+        by[key] = {
+          sha256: str(c.sha256), subject: str(c.subject), issuer: str(c.issuer), selfSigned: c.self_signed === true,
+          key: str(c.key), signatureAlgorithm: str(c.signature_algorithm), notBefore: str(c.not_before),
+          notAfter: str(c.not_after), serial: str(c.serial), expiresYear: y, category: a.category, risk: a.risk,
+          classical: a.category !== "quantum-safe", assetId: a.id, locations: [],
+          pastDeadline: !!(h && y !== null && a.category !== "quantum-safe" && y >= h.sig),
+        };
+        out.push(by[key]);
+      }
+      by[key].locations.push({ location: o.location, display: o.display });
+    });
+  });
+  return out.sort(function (a, b) {
+    if (a.classical !== b.classical) return a.classical ? -1 : 1;
+    if (a.notAfter !== b.notAfter) return a.notAfter < b.notAfter ? 1 : -1;
+    return a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0;
+  });
+}
+
+// The years that matter for the plan: the scan year, the two deadlines of the exposure score (a
+// finding of unknown role has the key-establishment deadline, as in risk.py), and the expiry of each
+// classical certificate. From `risk_inputs` only: no stated inputs, no year.
+export function deadlineTimeline(m) {
+  var h = horizons(m);
+  if (!h) return { stated: false, events: [] };
+  var n = { "key-establishment": 0, signature: 0, unknown: 0 };
+  m.vuln.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      if (!ACTIONABLE[o.relevance]) return;
+      var role = o.exposureRole === "signature" || o.exposureRole === "key-establishment" ? o.exposureRole : "unknown";
+      n[role]++;
+    });
+  });
+  var events = [];
+  if (h.now !== null) events.push({ year: h.now, kind: "now", order: 0 });
+  events.push({ year: h.kex, kind: "deadline", role: "key-establishment", findings: n["key-establishment"] + n.unknown, unknown: n.unknown, order: 1 });
+  events.push({ year: h.sig, kind: "deadline", role: "signature", findings: n.signature, unknown: 0, order: 1 });
+  var byYear = {};
+  certInventory(m).forEach(function (c) {
+    if (!c.classical || c.expiresYear === null) return;
+    if (!byYear[c.expiresYear]) {
+      byYear[c.expiresYear] = { year: c.expiresYear, kind: "expiry", certs: [], afterSignatureDeadline: c.expiresYear >= h.sig, order: 2 };
+      events.push(byYear[c.expiresYear]);
+    }
+    byYear[c.expiresYear].certs.push(c);
+  });
+  events.sort(function (a, b) { return a.year - b.year || a.order - b.order; });
+  return { stated: true, scanYear: h.now, source: h.source, events: events };
+}
+
+// New, unchanged and fixed against the baseline of the scan (`gating.baseline`), and each new finding.
+export function baselineChanges(m) {
+  var g = m.result && m.result.gating && m.result.gating.baseline;
+  if (!g || typeof g !== "object") return { stated: false, items: [] };
+  var count = function (v) { return Number.isInteger(v) && v >= 0 ? v : 0; };
+  var items = [];
+  m.assets.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      if (o.baselineStatus === "new") items.push({ name: a.name, category: a.category, risk: a.risk, assetId: a.id, location: o.location, display: o.display });
+    });
+  });
+  items.sort(function (a, b) { return a.location < b.location ? -1 : a.location > b.location ? 1 : 0; });
+  return { stated: true, path: str(g.path), counts: { new: count(g.new), unchanged: count(g.unchanged), fixed: count(g.fixed) }, items: items };
+}
+// The signature deadline that `risk_inputs` states, or null.
+export function signatureDeadline(m) { var h = horizons(m); return h ? h.sig : null; }

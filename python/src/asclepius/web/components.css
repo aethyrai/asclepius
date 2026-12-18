@@ -251,6 +251,17 @@
 
 /* ---- width rules: last in the last sheet, after every base rule (a test holds the order) ---- */
 /* medium: the side-by-side grids stack */
+.cert-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; margin-top: 14px; }
+.cert-card { background: var(--panel-2); border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius); padding: 14px 16px; min-width: 0; overflow-wrap: anywhere; }
+.cert-card .card-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.timeline { list-style: none; margin: 14px 0 0; padding: 0; border-left: 2px solid var(--line); }
+.tl-item { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 10px 0 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.tl-year { font-size: var(--fs-m); color: var(--accent); }
+.tl-title { font-weight: 700; color: var(--text); }
+.tl-text { margin: 4px 0 0; color: var(--text-2); }
+.change-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.change-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+
 @media (max-width: 1100px) {
   .ov-grid, .ev-grid { grid-template-columns: 1fr; }
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }

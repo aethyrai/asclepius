@@ -23,6 +23,9 @@ import * as overview from "./view-overview.js";
 import * as exposure from "./view-exposure.js";
 import * as migration from "./view-migration.js";
 import * as evidence from "./view-evidence.js";
+import * as certificates from "./view-certificates.js";
+import * as deadlines from "./view-deadlines.js";
+import * as changes from "./view-changes.js";
 import * as detail from "./panel-detail.js";
 import * as integrityDialog from "./dialog-integrity.js";
 import { ASC_SAMPLE } from "./sample-data.js";
@@ -200,7 +203,8 @@ function render() {
 function renderInto(root, r) {
   const m = S.model || normalize({ findings: [] }, null);
   renderedHash = location.hash;
-  const views = { overview: overview, exposure: exposure, migration: migration, evidence: evidence };
+  const views = { overview: overview, exposure: exposure, migration: migration, certificates: certificates,
+    deadlines: deadlines, changes: changes, evidence: evidence };
   const main = el("main", { class: "main", id: "main" });
   main.appendChild(views[r.view].render(m, r, act));
   main.appendChild(footer(m));

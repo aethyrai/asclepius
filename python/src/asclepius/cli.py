@@ -606,7 +606,8 @@ WEB_RUNTIME: tuple[str, ...] = (
     "index.html", "app.js", "sample-data.js",
     # the ES modules of the page, one concern each (see web/README.md)
     "dom.js", "ui.js", "model.js", "route.js", "integrity.js", "loader.js", "shell.js", "view-overview.js",
-    "view-exposure.js", "view-migration.js", "view-evidence.js", "panel-detail.js", "dialog-integrity.js",
+    "view-exposure.js", "view-migration.js", "view-evidence.js", "view-certificates.js", "view-deadlines.js",
+    "view-changes.js", "panel-detail.js", "dialog-integrity.js",
     "signer-builds.js",   # the module builds that this version accepts (generated from data/signer-builds.json)
     # the styles, the two bundled fonts and their licence (OFL 1.1)
     "tokens.css", "fonts.css", "layout.css", "components.css",
@@ -822,12 +823,20 @@ def _add_pack_origin(result: dict, pack: packs.Pack) -> None:
 
 
 def _result_for(pack: packs.Pack, path: str, scanned: tuple[list, configscan.ConfigScan, list[str]],
-                risk_cfg: risk.RiskConfig | None = None) -> dict:
-    """The scan result (the data of `pq-scan --format json`) from one `_pq_scan` output."""
+                risk_cfg: risk.RiskConfig | None = None, baseline: str | None = None) -> dict:
+    """The scan result (the data of `pq-scan --format json`) from one `_pq_scan` output. With a
+    `baseline` file, each finding states whether it is new, and `gating` the counts (the dashboard
+    gates nothing: `fail_on` is "never")."""
     findings, cs, own = scanned
     coverage, unreadable = _scan_coverage(path, cs, own)
+    gating = None
+    if baseline is not None:
+        new, fixed = policy.diff(findings, policy.read_baseline(baseline))
+        gating = {"fail_on": "never", "suppressed": 0,
+                  "baseline": {"path": baseline, "new": len(new), "unchanged": len(findings) - len(new),
+                               "fixed": fixed, "_new_ids": frozenset(id(f) for f in new)}}
     result = report.build_result(pack, findings, ["codebase"], coverage=coverage, risk=risk.Scorer(risk_cfg),
-                                 unreadable=unreadable)
+                                 unreadable=unreadable, gating=gating)
     if coverage["unreadable_paths"] or cs.blocks_readiness:
         result["clean"] = False   # part of the tree is unknown: never "clean" (see coverage)
     _add_pack_origin(result, pack)
@@ -1025,7 +1034,7 @@ def _web_assets_dir() -> Path:
 
 def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | None,
                     secret: str | None, public: str | None, framework: str | None,
-                    risk_cfg: risk.RiskConfig | None = None) -> dict:
+                    risk_cfg: risk.RiskConfig | None = None, baseline: str | None = None) -> dict:
     """Assemble the static dashboard into out_dir and (optionally) inject a real scan:
     results.json plus, when a signing key is given, a signed attestation.json. Returns a manifest.
     """
@@ -1042,7 +1051,7 @@ def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | 
     evidence: list[tuple[Path, bytes]] = []
     if scan_path is not None and pack is not None:
         scanned = _pq_scan(pack, scan_path)   # ONE scan feeds results.json and the attestation
-        result = _result_for(pack, scan_path, scanned, risk_cfg)
+        result = _result_for(pack, scan_path, scanned, risk_cfg, baseline)
         data.append(("results.json", json.dumps(result, indent=2)))
         manifest["scanned"] = scan_path
         manifest["findings"] = len(result.get("findings", []))
@@ -1265,13 +1274,20 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     scan_path = None if args.no_scan else (args.path or ".")
     if scan_path is not None and not _require_scan_dir(scan_path):
         return 2
+    if args.baseline and scan_path is None:
+        print("error: --baseline needs a scan: it compares this scan with the baseline", file=sys.stderr)
+        return 2
+    if args.baseline and not Path(args.baseline).is_file():
+        print(f"error: baseline file not found: {args.baseline}", file=sys.stderr)
+        return 2
 
     # Build mode: write the static web pack to a directory and exit (deployment / air-gap copy).
     if args.build:
         out = Path(args.build)
         try:
             man = _build_web_pack(out, scan_path=scan_path, pack=pack, secret=args.secret,
-                                  public=args.public, framework=args.framework, risk_cfg=risk_cfg)
+                                  public=args.public, framework=args.framework, risk_cfg=risk_cfg,
+                                  baseline=args.baseline)
         except (packs.PackError, signing.SignatureError, OSError, ValueError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
@@ -1290,7 +1306,8 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     serve_dir = Path(tempfile.mkdtemp(prefix="asclepius-dashboard-"))
     try:
         man = _build_web_pack(serve_dir, scan_path=scan_path, pack=pack, secret=args.secret,
-                              public=args.public, framework=args.framework, risk_cfg=risk_cfg)
+                              public=args.public, framework=args.framework, risk_cfg=risk_cfg,
+                              baseline=args.baseline)
         what = f"real scan of {scan_path}" + (" (signed)" if man["signed"] else "") if scan_path else "sample scan"
         return _serve_directory(serve_dir, args, what)
     except (packs.PackError, signing.SignatureError, OSError, ValueError) as e:
@@ -1595,6 +1612,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="ML-DSA secret key — also sign an attestation so the Evidence view is signed")
     db.add_argument("--public", help="public key to embed a signer key_id in the attestation")
     db.add_argument("--framework", help=f"controls for the attestation: {fw_known}")
+    db.add_argument("--baseline", help="baseline file of `pq-scan --write-baseline`: the Changes view shows "
+                                       "the new, unchanged and fixed findings")
     db.add_argument("--serve", metavar="DIR",
                     help="serve a directory that `--build` wrote: no scan, no file written, loopback only")
     db.add_argument("--build", metavar="DIR",

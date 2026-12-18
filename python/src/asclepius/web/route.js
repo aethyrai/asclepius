@@ -1,6 +1,6 @@
 // The address (URL hash) and the state of the page, in both directions. Pure: no DOM, no window.
 // A value that does not parse gives the default; parse never throws.
-export const VIEWS = ["overview", "exposure", "migration", "evidence"];
+export const VIEWS = ["overview", "exposure", "migration", "certificates", "deadlines", "changes", "evidence"];
 const RISKS = ["all", "shor", "grover"];
 export const DEFAULTS = Object.freeze({ view: "overview", risk: "all", module: "ALL", all: false, item: null });
 
