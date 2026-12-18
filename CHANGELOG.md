@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Lock files show the crypto libraries that come in indirectly.** In 0.2.1 the scan read the
+  manifests only, so `cryptography` that came in through `paramiko` was not in the CBOM.
+  - The scan reads `package-lock.json` (versions 1 to 3), `poetry.lock`, `uv.lock`, `Cargo.lock` and
+    `go.sum`. A crypto library in a lock file that no manifest of the same folder declares is a
+    finding with `transitive: true`. Its text says so: "transitive: in poetry.lock, not declared in
+    a manifest of this folder".
+  - The CBOM lists it as a library with `asclepius:source` `lock-file` and `asclepius:transitive`.
+    A direct and a transitive use of one library are two components.
+  - It is not in the worklist of the migration plan: almost every Python project pulls in
+    `cryptography`, and the team changes the direct dependency, not the indirect one.
+  - A lock file that does not parse, or is nested too deeply, names nothing and does not stop the
+    scan.
+
 - **A status file keeps the decisions of the team.** The scan is stateless, so a team had no place
   to record that a finding is accepted, in progress or done, or who owns it.
   - Each finding has a `fingerprint` (JSON, and SARIF `partialFingerprints`): the rule text, the

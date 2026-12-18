@@ -196,6 +196,7 @@ export function normalize(result, attestation, migration) {
       certificate: f.certificate && typeof f.certificate === "object" ? f.certificate : null,
       profileStatus: findingStatus(f),
       fingerprint: typeof f.fingerprint === "string" ? f.fingerprint : null,
+      transitive: f.transitive === true,
       status: statusOfFinding(f.status),
     });
     if (FIX_LABEL[f.fix_type]) g.fixTypes[f.fix_type] = (g.fixTypes[f.fix_type] || 0) + 1;

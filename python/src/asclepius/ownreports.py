@@ -240,7 +240,9 @@ def _property_ok(name: str, value: Any, ctx: Context) -> bool:
     if name == "asclepius:exposure_role":
         return value in _ROLES
     if name == "asclepius:source":
-        return value == "dependency-manifest"
+        return value in ("dependency-manifest", "lock-file")
+    if name == "asclepius:transitive":
+        return value == "true"
     if name == "asclepius:detail":
         return _detail_ok(value, ctx)
     # a certificate asset: the form here, the value against the certificate file (_component_ok)
@@ -488,7 +490,8 @@ _RESULT = _map({
         "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE,
         "certificate": ("anymap",),        # checked against the certificate file: _certificate_ok
         "fix_type": ("enum", frozenset(engine.FIX_TYPES)), "cnsa": _CNSA, "fingerprint": "fingerprint",
-        "status": ("anymap",)},            # checked against the status file: _tracking_ok
+        "status": ("anymap",),             # checked against the status file: _tracking_ok
+        "transitive": "bool"},
         ("category", "detail", "location")))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that
     # the scan could not read cannot always be shown to exist)

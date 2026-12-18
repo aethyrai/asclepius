@@ -406,6 +406,8 @@ class Finding:
     certificate: dict | None = field(default=None, compare=False)
     # the stable id of the finding (status.fingerprints), set by the scan of a tree. Not part of ==.
     fingerprint: str = field(default="", compare=False)
+    # a crypto library that a lock file names and no manifest of its folder declares. Not part of ==.
+    transitive: bool = field(default=False, compare=False)
     # NB: ecosystem/pack_id/confidence participate in the auto-generated __eq__/__hash__.
     # Baseline identity intentionally uses policy.finding_key (category/detail/location), NOT
     # ==, so it is unaffected. Don't dedup findings with set()/== across packs without care.
@@ -1770,6 +1772,69 @@ def _gemfile_names(path: str) -> list[str]:
     return _capped_finditer(_GEM, text, 1) if text is not None else []
 
 
+_LOCK_NAME = re.compile(r'name\s*=\s*"([^"]+)"')
+
+
+def _toml_lock_names(path: str) -> list[str]:
+    """The `name` of each `[[package]]` of poetry.lock, uv.lock and Cargo.lock. Line-oriented, as the
+    manifest readers: the 3.9 floor has no stdlib TOML."""
+    text = _read_text_capped(path)
+    if text is None:
+        return []
+    names: list[str] = []
+    in_package = False
+    for raw in text.splitlines():
+        s = raw.strip()
+        if s.startswith("["):
+            in_package = s == "[[package]]"
+            continue
+        m = _LOCK_NAME.fullmatch(s) if in_package else None
+        if m:
+            names.append(m.group(1))
+            in_package = False
+            if len(names) >= _MAX_MANIFEST_NAMES:
+                break
+    return names
+
+
+def _gosum_names(path: str) -> list[str]:
+    """The module path of each line of go.sum (each module once)."""
+    text = _read_text_capped(path)
+    names = dict.fromkeys(ln.split()[0] for ln in (text or "").splitlines() if ln.strip())
+    return list(names)[:_MAX_MANIFEST_NAMES]
+
+
+def _npm_lock_names(path: str) -> list[str]:
+    """package-lock.json: the keys of `packages` (`node_modules/a/node_modules/b` is b; versions 2
+    and 3) and the nested `dependencies` (version 1). A file that does not parse names nothing."""
+    text = _read_text_capped(path)
+    try:
+        data = json.loads(text) if text is not None else None
+    except (ValueError, RecursionError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    names: list[str] = []
+    packages = data.get("packages")
+    if isinstance(packages, dict):
+        names += [k.rsplit("node_modules/", 1)[1] for k in packages if "node_modules/" in k]
+    stack = [data.get("dependencies")]
+    while stack and len(names) < _MAX_MANIFEST_NAMES:
+        deps = stack.pop()
+        if isinstance(deps, dict):
+            for name, value in deps.items():
+                names.append(name)
+                if isinstance(value, dict):
+                    stack.append(value.get("dependencies"))
+    return list(dict.fromkeys(names))[:_MAX_MANIFEST_NAMES]
+
+
+# Lock files: they name every library that an install pulls in, the indirect ones too.
+_LOCK_FILES = {"package-lock.json": ("npm", _npm_lock_names), "poetry.lock": ("pypi", _toml_lock_names),
+               "uv.lock": ("pypi", _toml_lock_names), "cargo.lock": ("cargo", _toml_lock_names),
+               "go.sum": ("go", _gosum_names)}
+
+
 def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase") -> list[Finding]:
     """Flag declared dependencies known to provide quantum-vulnerable crypto (advisory inventory).
 
@@ -1780,7 +1845,12 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
     `crypto_dependencies`, so a migration plan can see *which libraries* bring classical crypto in,
     not just where it's called in source. The TOML/INI manifests are read with small line-oriented
     parsers (no stdlib TOML on the 3.9 floor), so exotic layouts may be missed: high precision,
-    best-effort recall. Lockfiles are deliberately not read — a manifest states intent.
+    best-effort recall.
+
+    Lock files (`package-lock.json`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`) name the
+    libraries that come in INDIRECTLY (`cryptography` through `paramiko`). A crypto library in a lock
+    file that no manifest of the same folder declares is a `transitive` finding: in the inventory and
+    the CBOM, not in the worklist of a migration plan.
     """
     if not pack.crypto_dependencies:
         return []
@@ -1790,6 +1860,8 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
         index[(d.ecosystem, normalize_name(d.name))] = d
     out: list[Finding] = []
     seen: set[tuple[str, str]] = set()
+    direct: set[tuple[str, str, str]] = set()                    # (folder, ecosystem, library)
+    locked: list[tuple[str, str, CryptoDependency, str, str]] = []  # (folder, eco, library, file, name)
     for root in roots:
         rp = Path(root)
         if not rp.is_dir():
@@ -1824,8 +1896,12 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     eco, names = "maven", _xml_or_gradle_names(full, low)
                 elif low.endswith((".csproj", ".props", ".targets")):
                     eco, names = "nuget", _xml_or_gradle_names(full, low)
+                elif low in _LOCK_FILES:
+                    eco, reader = _LOCK_FILES[low]
+                    names = reader(full)
                 else:
                     continue
+                is_lock = low in _LOCK_FILES
                 for name in names:
                     nn = normalize_name(name)
                     if eco == "go":
@@ -1837,6 +1913,10 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     if key in seen:
                         continue
                     seen.add(key)
+                    if is_lock:
+                        locked.append((dirpath, eco, dep, full, fn))
+                        continue
+                    direct.add((dirpath, eco, dep.name))
                     algos = ", ".join(dep.algorithms) if dep.algorithms else "classical crypto"
                     note = f" — {dep.note}" if dep.note else ""
                     out.append(Finding(target, "quantum-dependency",
@@ -1844,4 +1924,11 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                                        location=full, ecosystem=eco))
                     if len(out) >= _MAX_DEP_FINDINGS:
                         return out
+    for dirpath, eco, dep, full, fn in locked:
+        if (dirpath, eco, dep.name) in direct or len(out) >= _MAX_DEP_FINDINGS:
+            continue                     # declared: the manifest finding states it
+        algos = ", ".join(dep.algorithms) if dep.algorithms else "classical crypto"
+        out.append(Finding(target, "quantum-dependency",
+                           f"{dep.name} ({eco}) provides {algos} — transitive: in {fn}, not declared in a "
+                           "manifest of this folder", location=full, ecosystem=eco, transitive=True))
     return out

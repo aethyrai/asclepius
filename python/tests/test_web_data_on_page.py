@@ -54,6 +54,7 @@ def _add_certificate_and_settings(tree):
             .not_valid_after(datetime.datetime(2031, 1, 1, tzinfo=utc)).sign(key, hashes.SHA256()))
     (tree / "tls-ingress" / "ingress.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     (tree / "tls-ingress" / "nginx.conf").write_text("ssl_ecdh_curve X25519:prime256v1;\n")
+    (tree / "telemetry" / "poetry.lock").write_text('[[package]]\nname = "paramiko"\nversion = "3.4.0"\n')
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +125,8 @@ def _render(files, tmp_path):
 
 # true/false fields the page shows in words of a view, not as "path  value"
 SHOWN_AS_WORDS = {"sections.filled": "the badge of each plan section",
-                  "findings.certificate.self_signed": "self-signed or by the issuer, in the certificate block"}
+                  "findings.certificate.self_signed": "self-signed or by the issuer, in the certificate block",
+                  "findings.transitive": "the words transitive (lock file) in the tags of a location"}
 
 
 def _bool_paths(v, path, out):

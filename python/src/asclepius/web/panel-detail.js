@@ -56,6 +56,7 @@ export function render(m, r, act) {
     const tags = [o.relevance, o.confidence !== "high" ? "confidence " + o.confidence : null, o.severity, o.ecosystem,
       o.packId ? "rules: " + o.packId : null, o.baselineStatus ? "baseline: " + o.baselineStatus : null,
       o.target ? "scan: " + o.target : null, o.fixType ? "fix: " + FIX_LABEL[o.fixType] : null, statusTag(o.profileStatus),
+      o.transitive ? "transitive (lock file)" : null,
       o.exposureYears !== null ? (o.exposureYears > 0 ? "+" : "") + o.exposureYears + " y, " + o.exposureRole : null].filter(Boolean);
     occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56, o.display), el("span", { class: "occ-tags" }, tags.join(" · ")),
       o.status ? el("div", { class: "occ-cert" }, kvRow("Status", STATE_LABEL[o.status.state] + (o.status.owner ? ", " + o.status.owner : "")),

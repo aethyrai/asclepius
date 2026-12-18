@@ -87,6 +87,7 @@ Exit codes:
 | SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, `java.security`, Envoy `tls_params` (YAML or JSON), Caddy (`Caddyfile` `tls` block or JSON), and their templates |
 | Cloud and VPN settings | AWS, Google and Azure key specifications, IPsec, OpenVPN, WireGuard |
 | Dependency manifests | declared dependencies that bring classical cryptography, such as `paramiko` |
+| Lock files | `package-lock.json`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`: a crypto library that comes in through another library, marked `transitive` in the inventory and the CBOM, and kept out of the migration plan's worklist |
 | Infrastructure as code | Terraform `tls_private_key`, AWS ACM key algorithms and load-balancer TLS policies, cert-manager `privateKey.algorithm` |
 | Code and firmware signing | `cosign`, `signtool`, `codesign`, `sbsign`, `osslsigncode`, `jarsigner`, `apksigner`, kernel `sign-file`, `minisign`, `signify` |
 | DNSSEC | `DNSKEY` records, `dnssec-keygen -a`, BIND `.private` key files, Knot `algorithm:` |

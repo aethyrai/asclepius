@@ -44,7 +44,8 @@ def _group(findings: list[Finding], scorer: Scorer | None = None) -> tuple[list[
     deps: list[Finding] = []
     for f in findings:
         if f.category == "quantum-dependency":
-            deps.append(f)
+            if not f.transitive:         # a library that only a lock file names: inventory, not worklist
+                deps.append(f)
             continue
         if f.category not in _SEV_ORDER or not _actionable(f):
             continue

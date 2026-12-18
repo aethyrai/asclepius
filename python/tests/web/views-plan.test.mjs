@@ -198,3 +198,10 @@ test("a state that the page does not know is not shown", () => {
   const m = normalize({ findings: [{ category: "quantum-vulnerable", detail: RSA, location: "/s/a.py:1", status: { state: "wontfix" } }] }, null);
   assert.equal(m.assets[0].occurrences[0].status, null);
 });
+
+test("a transitive library is tagged in the detail panel", () => {
+  const m = normalize({ findings: [{ category: "quantum-dependency", detail: "paramiko (pypi) provides RSA, ECDSA — transitive: in poetry.lock, not declared in a manifest of this folder",
+    location: "/s/poetry.lock", ecosystem: "pypi", transitive: true }] }, null);
+  const d = text(detailPanel.render(m, { ...DEFAULTS, item: m.assets[0].id }, { closeItem() {}, go() {} }));
+  assert.match(d, /transitive \(lock file\)/);
+});

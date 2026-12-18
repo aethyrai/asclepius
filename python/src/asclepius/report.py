@@ -131,6 +131,8 @@ def build_result(
         d.update(_profiles.finding_fields(profile, f))   # report only: never changes a category
         if f.fingerprint:
             d["fingerprint"] = f.fingerprint
+        if f.transitive:                  # a library that only a lock file names
+            d["transitive"] = True
         if status_entries and f.fingerprint in status_entries:   # a person's decision: never a gate
             d["status"] = {k: _clean(v) for k, v in status_entries[f.fingerprint].items()}
         if in_baseline_mode:
@@ -444,20 +446,23 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
     # Dependency-provided crypto: libraries declared in manifests (requirements.txt, package.json, …)
     # that bring classical crypto in. Including them makes the CBOM a COMPLETE bill of materials for
     # migration planning, not just where crypto is called in source. Modeled as `library` components.
-    dep_groups: dict[tuple[str, str], list[Finding]] = {}
+    dep_groups: dict[tuple[str, str, bool], list[Finding]] = {}
     for f in findings:
         if f.category == "quantum-dependency":
-            dep_groups.setdefault((_clean(f.detail.split(" (")[0]), _clean(f.ecosystem)), []).append(f)
+            key = (_clean(f.detail.split(" (")[0]), _clean(f.ecosystem), f.transitive)
+            dep_groups.setdefault(key, []).append(f)
     base = len(components)
-    for j, ((dep_name, eco), fs) in enumerate(sorted(dep_groups.items())):
+    for j, ((dep_name, eco, transitive), fs) in enumerate(sorted(dep_groups.items())):
+        kind = "-transitive" if transitive else ""
         components.append({
             "type": "library",
-            "bom-ref": f"dep-{base + j}-" + re.sub(r"[^a-z0-9]+", "-", f"{dep_name}-{eco}".lower()).strip("-"),
+            "bom-ref": f"dep-{base + j}-" + re.sub(r"[^a-z0-9]+", "-", f"{dep_name}-{eco}{kind}".lower()).strip("-"),
             "name": dep_name,
             "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
             "properties": [
                 {"name": "asclepius:quantum-status", "value": "dependency"},
-                {"name": "asclepius:source", "value": "dependency-manifest"},
+                {"name": "asclepius:source", "value": "lock-file" if transitive else "dependency-manifest"},
+                *([{"name": "asclepius:transitive", "value": "true"}] if transitive else []),
                 {"name": "asclepius:ecosystem", "value": eco},
                 {"name": "asclepius:detail", "value": _clean(fs[0].detail)},
                 *_exposure_properties(fs, risk),
