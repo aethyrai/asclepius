@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import uuid
 from collections.abc import Iterable
@@ -10,7 +11,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from asclepius import __version__
-from asclepius.engine import Finding, finding_relevance
+from asclepius import profiles as _profiles
+from asclepius import risk as _risk
+from asclepius.engine import SETTINGS_PREFIXES, Finding, finding_relevance, fix_type
 from asclepius.packs import Pack
 from asclepius.risk import Scorer, sort_key
 
@@ -39,6 +42,42 @@ def _clean(text: str) -> str:
     return _CTRL.sub("?", text)
 
 
+FIX_TYPE_LABELS = {"config": "Change a setting", "reissue": "Re-issue a certificate or key",
+                   "code": "Change code", "upgrade": "Upgrade a library"}
+
+
+def cleaned_record(rec: dict) -> dict:
+    """A certificate record with its text cleaned for output (the text comes from the scanned tree)."""
+    return {k: _clean(v) if isinstance(v, str) else v for k, v in rec.items()}
+
+
+_LINE_SUFFIX = re.compile(r"(.+):[0-9]+\Z", re.DOTALL)
+
+
+def location_path(location: str) -> str:
+    """The file of a finding location: `path` or `path:line`."""
+    m = _LINE_SUFFIX.fullmatch(location)
+    return m.group(1) if m and not os.path.isfile(location) else location
+
+
+def certificate_fields(rec: dict, location: str) -> tuple[str, dict[str, str], list[dict[str, str]]]:
+    """The CBOM name, `certificateProperties` (without `subjectPublicKeyRef`) and properties (without
+    the quantum status) of one certificate. The own-report check derives them again from the file."""
+    rec = cleaned_record(rec)
+    cert_props = {"subjectName": rec["subject"], "issuerName": rec["issuer"],
+                  "notValidBefore": rec["not_before"], "notValidAfter": rec["not_after"],
+                  "certificateFormat": "X.509"}
+    ext = os.path.splitext(location_path(location))[1].lstrip(".").lower()
+    if re.fullmatch(r"[a-z0-9]{1,12}", ext):
+        cert_props["certificateExtension"] = ext
+    props = [{"name": "asclepius:certificate-sha256", "value": rec["sha256"]},
+             {"name": "asclepius:serial", "value": rec["serial"]},
+             {"name": "asclepius:signature-algorithm", "value": rec["signature_algorithm"]},
+             {"name": "asclepius:self-signed", "value": "true" if rec["self_signed"] else "false"},
+             {"name": "asclepius:key", "value": rec["key"]}]
+    return (rec["subject"][:200] or "(no subject)"), cert_props, props
+
+
 def indicators(findings: Iterable[Finding]) -> list[Finding]:
     # Low-confidence findings are advisory: reported, but not counted as gating indicators, so
     # `clean` / `indicators_found` agree with the exit code (see policy.failing).
@@ -60,6 +99,7 @@ UNREADABLE_CAP = 1000
 def build_result(
     pack: Pack, findings: list[Finding], targets: list[str], coverage: dict | None = None,
     gating: dict | None = None, risk: Scorer | None = None, unreadable: list[str] | None = None,
+    profile: str | None = None, status_entries: dict | None = None, tracking: dict | None = None,
 ) -> dict:
     """`coverage` is the block of the signed attestation (`cli._coverage_block`): the same name and
     shape, so the two cannot differ. `unreadable` is the full list of paths that the scan could not
@@ -82,8 +122,19 @@ def build_result(
             d["pack_id"] = f.pack_id
         if f.confidence != "high":      # omitted ⇒ high (keeps existing JSON stable)
             d["confidence"] = f.confidence
+        if f.certificate is not None:   # the inventory record of a parsed certificate
+            d["certificate"] = cleaned_record(f.certificate)
         if f.category.startswith("quantum"):  # migration relevance: actionable source/cert vs mention
             d["relevance"] = finding_relevance(f.location, f.detail)
+        if fix_type(f) is not None:      # the kind of work that removes the finding
+            d["fix_type"] = fix_type(f)
+        d.update(_profiles.finding_fields(profile, f))   # report only: never changes a category
+        if f.fingerprint:
+            d["fingerprint"] = f.fingerprint
+        if f.transitive:                  # a library that only a lock file names
+            d["transitive"] = True
+        if status_entries and f.fingerprint in status_entries:   # a person's decision: never a gate
+            d["status"] = {k: _clean(v) for k, v in status_entries[f.fingerprint].items()}
         if in_baseline_mode:
             d["baseline_status"] = "new" if id(f) in new_ids else "unchanged"
         if risk is not None:            # exposure score: sorts, never gates (see risk.py)
@@ -107,6 +158,10 @@ def build_result(
         result["gating"] = _public_gating(gating)
     if risk is not None:
         result["risk_inputs"] = risk.inputs()
+    if profile is not None:
+        result["profile"] = _profiles.block(profile, findings)
+    if tracking is not None:
+        result["tracking"] = {k: _clean(v) if isinstance(v, str) else v for k, v in tracking.items()}
     return result
 
 
@@ -118,7 +173,8 @@ _SARIF_LEVEL = {"critical": "error", "high": "warning", "info": "note"}
 
 
 def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None,
-                 properties: dict[str, str] | None = None, risk: Scorer | None = None) -> str:
+                 properties: dict[str, str] | None = None, risk: Scorer | None = None,
+                 profile: str | None = None, status_entries: dict | None = None) -> str:
     """SARIF 2.1.0 — uploadable to GitHub code-scanning."""
     new_ids = gating.get("baseline", {}).get("_new_ids", frozenset()) if gating else frozenset()
     in_baseline_mode = bool(gating and "baseline" in gating)
@@ -144,6 +200,11 @@ def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None
             props["ecosystem"] = f.ecosystem
         if f.confidence != "high":
             props["confidence"] = f.confidence
+        if fix_type(f) is not None:
+            props["fix_type"] = fix_type(f)
+        props.update(_profiles.finding_fields(profile, f))
+        if status_entries and f.fingerprint in status_entries:
+            props["status"] = status_entries[f.fingerprint]["state"]
         if risk is not None:
             e = risk.exposure(f)
             props["exposure_role"] = e.role
@@ -154,6 +215,8 @@ def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None
             "message": {"text": _clean(f"[{pack.id}] {f.category}: {f.detail}")},
             "properties": props,
         }
+        if f.fingerprint:       # GitHub code scanning matches an alert across runs by this
+            result["partialFingerprints"] = {"asclepius/v1": f.fingerprint}
         if in_baseline_mode:
             result["baselineState"] = "new" if id(f) in new_ids else "unchanged"
         if f.location and ("/" in f.location or "\\" in f.location):
@@ -250,6 +313,72 @@ def _detail_properties(fs: list[Finding]) -> list[dict[str, str]]:
     return props
 
 
+# NIST post-quantum security level of a parameter set (FIPS 203, FIPS 204, FIPS 205, SP 800-208 n/a).
+_PQ_PARAMETER_SETS = (
+    (re.compile(r"(?:ML-?KEM|KYBER)[-_]?(512|768|1024)"), {"512": 1, "768": 3, "1024": 5}),
+    (re.compile(r"ML-?DSA[-_]?(44|65|87)"), {"44": 2, "65": 3, "87": 5}),
+    (re.compile(r"DILITHIUM[-_]?([235])\b"), {"2": 2, "3": 3, "5": 5}),
+    (re.compile(r"SLH-?DSA\S*?(128|192|256)"), {"128": 1, "192": 3, "256": 5}),
+    (re.compile(r"(?:FN-?DSA|FALCON)[-_]?(512|1024)"), {"512": 1, "1024": 5}),
+)
+_KEY_AGREE = re.compile(r"ECDH|\bDHE?\b|EDH|X25519|X448|CURVE|SECP|PRIME\d|P-\d|FFDHE|BRAINPOOL|DIFFIE|"
+                        r"KEY AGREEMENT|MODP|ECP\d")
+_KEY_TRANSPORT = re.compile(r"\bK?RSA\b|OAEP|ENCRYPT")
+
+
+def _parameter_set(up: str) -> tuple[str, int] | None:
+    for rx, levels in _PQ_PARAMETER_SETS:
+        m = rx.search(up)
+        if m:
+            return m.group(1), levels[m.group(1)]
+    return None
+
+
+def _known_role(f: Finding) -> str:
+    """The use that the finding itself states: its rule's role, or a parsed settings directive."""
+    if f.role:
+        return f.role
+    return _risk.role_for(f) if f.detail.startswith(SETTINGS_PREFIXES) else ""
+
+
+def _algorithm_properties(name: str, category: str, fs: list[Finding]) -> dict[str, Any]:
+    """CycloneDX algorithmProperties that the evidence supports, and nothing more: a value the
+    findings do not settle (an RSA rule that mixes signatures and key transport) is left out."""
+    up = name.upper()
+    props: dict[str, Any] = {}
+    primitive: str | None = None
+    if category == "quantum-vulnerable":
+        props["nistQuantumSecurityLevel"] = 0              # Shor-breakable at every size
+        roles = {_known_role(f) for f in fs}
+        if roles == {_risk.SIGNATURE}:
+            primitive = "signature"
+        elif roles == {_risk.KEY_ESTABLISHMENT}:
+            primitive = "key-agree" if _KEY_AGREE.search(up) else "pke" if _KEY_TRANSPORT.search(up) else None
+    elif category == "quantum-weakened":
+        # NIST level 1 is the strength of AES-128. A broken hash or cipher is below it: level 0
+        aes128 = re.search(r"AES[-_]?128", up) and not re.search(r"DES|RC[24]|MD5|SHA-?1\b", up)
+        props["nistQuantumSecurityLevel"] = 1 if aes128 else 0
+        stream, block = bool(re.search(r"RC4|ARCFOUR", up)), bool(re.search(r"DES|AES|BLOWFISH|CAST|CAMELLIA", up))
+        if re.search(r"HMAC|UMAC", up):
+            primitive = "mac"
+        elif stream != block:
+            primitive = "stream-cipher" if stream else "block-cipher"
+        elif not (stream or block) and re.search(r"MD5|SHA-?1\b|HASH", up):
+            primitive = "hash"
+    else:   # quantum-safe
+        param = _parameter_set(up)
+        if param:
+            props["nistQuantumSecurityLevel"] = param[1]
+            props["parameterSetIdentifier"] = param[0]
+        if re.search(r"ML-?KEM|KYBER|KEY EXCHANGE|\bKEM\b|NTRU", up):
+            primitive = "kem"
+        elif re.search(r"ML-?DSA|DILITHIUM|SLH-?DSA|SPHINCS|FN-?DSA|FALCON|\bLMS\b|\bHSS\b|XMSS", up):
+            primitive = "signature"
+    if primitive:
+        props["primitive"] = primitive
+    return props
+
+
 def format_cbom(findings: list[Finding], properties: dict[str, str] | None = None,
                 risk: Scorer | None = None) -> str:
     """CycloneDX-1.6-style Cryptographic Bill of Materials from quantum-readiness findings.
@@ -268,19 +397,18 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
         groups.setdefault((_clean(_algo_name(f.detail)), f.category, asset_type), []).append(f)
 
     components: list[dict[str, Any]] = []
+    refs: dict[tuple[str, str, str], str] = {}
     for i, ((name, category, asset_type), fs) in enumerate(sorted(groups.items())):
+        refs[(name, category, asset_type)] = f"crypto-{i}-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         crypto_props: dict[str, Any] = {"assetType": asset_type}
-        # 0 = not quantum-safe (Shor); 1 ≈ Grover-weakened/legacy. Omitted for 'safe' assets,
-        # whose NIST level depends on the parameter set we can't reliably infer from a match.
-        if asset_type == "algorithm" and category != "quantum-safe":
-            crypto_props["algorithmProperties"] = {
-                "nistQuantumSecurityLevel": 0 if category == "quantum-vulnerable" else 1,
-            }
+        algo = _algorithm_properties(name, category, fs) if asset_type == "algorithm" else {}
+        if algo:
+            crypto_props["algorithmProperties"] = algo
         confs = {f.confidence for f in fs}
         conf = "high" if confs == {"high"} else ("low" if confs == {"low"} else "mixed")
         components.append({
             "type": "cryptographic-asset",
-            "bom-ref": f"crypto-{i}-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
+            "bom-ref": refs[(name, category, asset_type)],
             "name": name,
             "cryptoProperties": crypto_props,
             "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
@@ -294,23 +422,47 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
             ],
         })
 
+    # One certificate asset for each distinct certificate (by fingerprint), linked to its key asset:
+    # a team re-issues certificates one by one, and the key groups above do not say which is which.
+    cert_groups: dict[str, list[Finding]] = {}
+    for f in findings:
+        if f.certificate is not None and f.category in _STATUS:
+            cert_groups.setdefault(f.certificate["sha256"], []).append(f)
+    for sha, fs in sorted(cert_groups.items()):
+        first = fs[0]
+        name, cert_props, props = certificate_fields(first.certificate or {}, first.location)
+        key_group = (_clean(_algo_name(first.detail)), first.category,
+                     "related-crypto-material" if first.target == "certs" else "algorithm")
+        cert_props["subjectPublicKeyRef"] = refs[key_group]
+        components.append({
+            "type": "cryptographic-asset",
+            "bom-ref": f"cert-{len(components)}-{sha[7:23]}",
+            "name": name,
+            "cryptoProperties": {"assetType": "certificate", "certificateProperties": cert_props},
+            "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
+            "properties": [{"name": "asclepius:quantum-status", "value": _STATUS[first.category]}, *props],
+        })
+
     # Dependency-provided crypto: libraries declared in manifests (requirements.txt, package.json, …)
     # that bring classical crypto in. Including them makes the CBOM a COMPLETE bill of materials for
     # migration planning, not just where crypto is called in source. Modeled as `library` components.
-    dep_groups: dict[tuple[str, str], list[Finding]] = {}
+    dep_groups: dict[tuple[str, str, bool], list[Finding]] = {}
     for f in findings:
         if f.category == "quantum-dependency":
-            dep_groups.setdefault((_clean(f.detail.split(" (")[0]), _clean(f.ecosystem)), []).append(f)
+            key = (_clean(f.detail.split(" (")[0]), _clean(f.ecosystem), f.transitive)
+            dep_groups.setdefault(key, []).append(f)
     base = len(components)
-    for j, ((dep_name, eco), fs) in enumerate(sorted(dep_groups.items())):
+    for j, ((dep_name, eco, transitive), fs) in enumerate(sorted(dep_groups.items())):
+        kind = "-transitive" if transitive else ""
         components.append({
             "type": "library",
-            "bom-ref": f"dep-{base + j}-" + re.sub(r"[^a-z0-9]+", "-", f"{dep_name}-{eco}".lower()).strip("-"),
+            "bom-ref": f"dep-{base + j}-" + re.sub(r"[^a-z0-9]+", "-", f"{dep_name}-{eco}{kind}".lower()).strip("-"),
             "name": dep_name,
             "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
             "properties": [
                 {"name": "asclepius:quantum-status", "value": "dependency"},
-                {"name": "asclepius:source", "value": "dependency-manifest"},
+                {"name": "asclepius:source", "value": "lock-file" if transitive else "dependency-manifest"},
+                *([{"name": "asclepius:transitive", "value": "true"}] if transitive else []),
                 {"name": "asclepius:ecosystem", "value": eco},
                 {"name": "asclepius:detail", "value": _clean(fs[0].detail)},
                 *_exposure_properties(fs, risk),

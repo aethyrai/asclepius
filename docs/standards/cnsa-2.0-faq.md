@@ -49,6 +49,32 @@ post-quantum share a "CNSA 2.0" share.
 The signer of asclepius also uses ML-DSA-65. A signed statement of asclepius is not a CNSA 2.0
 signature. See [cmvp-5581-go-cryptographic-module.md](cmvp-5581-go-cryptographic-module.md).
 
+## The dates
+
+Page 17, under the question "What is NSA's recommended timeframe for CNSA 2.0 adoption?"
+
+> NSA intends that all NSS will be quantum-resistant well ahead of the 2035 goal outlined in NSM-10.
+
+> CNSSP 15 states that by January 1, 2027, CNSA 2.0 algorithms will be required in all new acquisitions for NSS and NIAP Protection Profiles are being updated to enable QR certification before this date.
+
+> By December 31, 2030, all NSS equipment and services that cannot support CNSA 2.0 must be phased out unless otherwise granted an exception.
+
+> By December 31, 2031, CNSA 2.0 algorithms are mandated for use, unless otherwise noted, to achieve full QR for NSS.
+
+Note for asclepius: the September 2022 advisory had a timeline for each kind of equipment (software
+and firmware signing, web browsers and servers, networking equipment, operating systems). Ver. 2.2
+has no such table. The four dates above apply to all NSS, and they are the only CNSA dates that
+asclepius states.
+
+## The profile `--profile cnsa-2.0`
+
+`profiles.py` reads each finding against the table above. ML-KEM-1024 and ML-DSA-87 are
+"approved". LMS and XMSS are "approved for software and firmware signing only": the table puts them
+under "Algorithms Allowed in Specific Applications". SLH-DSA is "not approved" (page 11). A
+classical or weakened algorithm is not in the table. The table does not name a hybrid group, so a
+hybrid with ML-KEM-1024 is "not settled by the scan". The profile states the four dates of page 17,
+and no other CNSA date.
+
 ## Ids in the code
 
 The table writes "AES" with "256-bit keys". The id `AES-256` in `frameworks.py` is composed from the

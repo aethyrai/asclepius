@@ -6,7 +6,7 @@ lists what it finds, ranks the findings, and signs the result.
 It has one job: post-quantum readiness. It works with no network connection, and it changes nothing
 on the machine that it scans.
 
-Status: beta, version 0.2.1. Licence: Apache-2.0.
+Status: beta, version 0.3.0. Licence: Apache-2.0.
 
 Read [Limits](#limits) before you rely on a result.
 
@@ -32,7 +32,7 @@ of your platform from the GitHub Release, and check it with `SHA256SUMS`. Get it
 `pip download`. Then install the wheel, for example on Linux on x86-64:
 
 ```
-pip install "asclepius_scan-0.2.1-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"
+pip install "asclepius_scan-0.3.0-py3-none-manylinux2014_x86_64.musllinux_1_1_x86_64.whl[certs]"
 ```
 
 A release has one wheel for each platform with a signer program, and each wheel holds that program.
@@ -84,9 +84,13 @@ Exit codes:
 | Source code | `rsa.generate_private_key(...)`, `ECDSA`, JWT `RS256`, PKCS#11 `CKM_RSA_PKCS` |
 | Certificates and keys | `.pem`, `.crt`, `.key`, `.p12`, PGP key files, PKCS#7 files. The report gives the key type and size. |
 | Keys inside other files | A private key in a `.env` file, a service-account JSON file, a Kubernetes Secret |
-| SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, and their templates |
+| SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, `java.security`, Envoy `tls_params` (YAML or JSON), Caddy (`Caddyfile` `tls` block or JSON), and their templates |
 | Cloud and VPN settings | AWS, Google and Azure key specifications, IPsec, OpenVPN, WireGuard |
 | Dependency manifests | declared dependencies that bring classical cryptography, such as `paramiko` |
+| Lock files | `package-lock.json`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`: a crypto library that comes in through another library, marked `transitive` in the inventory and the CBOM, and kept out of the migration plan's worklist |
+| Infrastructure as code | Terraform `tls_private_key`, AWS ACM key algorithms and load-balancer TLS policies, cert-manager `privateKey.algorithm` |
+| Code and firmware signing | `cosign`, `signtool`, `codesign`, `sbsign`, `osslsigncode`, `jarsigner`, `apksigner`, kernel `sign-file`, `minisign`, `signify` |
+| DNSSEC | `DNSKEY` records, `dnssec-keygen -a`, BIND `.private` key files, Knot `algorithm:` |
 
 It also reports cryptography that is already post-quantum (ML-KEM, ML-DSA, SLH-DSA, hybrid key
 exchange), so that you see progress.
@@ -104,6 +108,11 @@ from a removal.
 
 An unclassified name, a templated value or a part of a settings file that the reader cannot parse
 blocks a "ready" result. With `--fail-on-vulnerable` the exit code is then 2.
+
+A post-quantum TLS group (such as `X25519MLKEM768`) or signature scheme (ML-DSA) exists in TLS 1.3
+only. When a protocol directive in the same file leaves out TLS 1.3, such as `ssl_protocols TLSv1.2;`,
+the server cannot negotiate it. The name is then quantum-vulnerable, and the report gives the line of the
+protocol directive.
 
 A directive that is absent gives no finding. A file scan does not know the defaults of the server.
 
@@ -163,6 +172,14 @@ and TLS settings, and declared dependencies. It states:
 `nist-800-171`, `cmmc`, `cnsa-2.0`, `omb-m-26-15`. Each control names its source document. A
 control row is evidence. It is not an assessment of the control. See
 [docs/standards](docs/standards/README.md).
+
+`--profile cnsa-2.0` (on `pq-scan`, `attest`, `migrate` and `dashboard`) also reads each finding
+against the CNSA 2.0 algorithm table: approved (ML-KEM-1024, ML-DSA-87), approved for software and
+firmware signing only (LMS, XMSS), not approved (every classical algorithm, ML-KEM-768, ML-DSA-65,
+SLH-DSA), or not settled by the scan (a use in code names no parameter set; a hybrid group). It is
+report only: it changes no category, exit code or `quantum_ready`. It states the four CNSA 2.0 dates
+of the FAQ Ver. 2.2 (page 17): new acquisitions from January 1, 2027; equipment that cannot support
+CNSA 2.0 phased out by December 31, 2030; CNSA 2.0 mandated by December 31, 2031; the 2035 goal.
 
 For a statement, `asc verify` prints three things, each on its own: that the signature is valid, what the statement
 says about its signer, and that the second is the signer's own statement. Exit 0: accepted. Exit 1:
@@ -241,7 +258,8 @@ section says "NOT FILLED BY THE SCAN".
 asc dashboard .      # a local web page on 127.0.0.1
 asc dashboard . --build site    # write the page and its data to a directory
 asc dashboard --serve site      # show that directory later: no scan, no file written
-asc tui .            # the same views in a terminal
+asc dashboard . --baseline asclepius-baseline.json   # the Changes view: new, unchanged, fixed
+asc tui .            # the main views in a terminal
 ```
 
 A built directory does not open from disk: the page is a set of JavaScript modules, and a browser
@@ -254,7 +272,7 @@ It does not check the signature. Use `asc verify` for that.
 ## Container image
 
 ```
-docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.2.1 pq-scan /scan
+docker run --rm -v "$PWD:/scan:ro" ghcr.io/aethyrai/asclepius:0.3.0 pq-scan /scan
 ```
 
 The image is for linux/amd64. It has the `certs` extra and the signer program of that platform, so
@@ -269,7 +287,7 @@ its type and size, and the attestation states "certificate_parser: not installed
 GitHub Actions:
 
 ```yaml
-- uses: aethyrai/asclepius@v0.2.1
+- uses: aethyrai/asclepius@v0.3.0
   with:
     args: pq-scan . --fail-on-vulnerable
 ```
@@ -294,6 +312,18 @@ To accept the findings of today and block new ones:
 asc pq-scan . --write-baseline asclepius-baseline.json
 asc pq-scan . --baseline asclepius-baseline.json --fail-on-vulnerable
 ```
+
+To record a decision for each finding (open, accepted, in progress, done) with an owner and a note:
+
+```
+asc pq-scan . --write-status asclepius-status.yml    # adds each new finding as `open`
+asc pq-scan . --status asclepius-status.yml          # shows each state; also on `asc dashboard`
+```
+
+An entry names a finding by its fingerprint: the rule text, the path relative to the scan root and
+the text of the line. A moved line keeps its entry. A state never changes a gate or `quantum_ready`:
+"accepted" is a decision, not a fix. Only `--status` loads the file: the scanned tree never supplies
+one. A malformed file exits 2. SARIF carries the fingerprint in `partialFingerprints`.
 
 A line with the marker `pq-allow` is not reported as a finding. The scan lists each line where the
 marker hides a finding, in each output and in the signed coverage. A signed attestation does not say

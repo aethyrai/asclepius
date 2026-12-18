@@ -71,7 +71,9 @@ def test_an_unrelated_file_is_still_not_read(tmp_path):
                     "ssl-default-bind-options ssl-max-ver TLSv1.1 force-tlsv11\n"
                     "ssl-default-bind-sigalgs ecdsa_secp256r1_sha256:mldsa65\n"
                     "ssl-default-bind-client-sigalgs rsa_pss_rsae_sha256\n",
-     [(S, "TLS: mldsa65 in ssl-default-bind-sigalgs"),
+     # ML-DSA exists in TLS 1.3 only, and this file forces older versions: not negotiated
+     [(V, "TLS: mldsa65 in ssl-default-bind-sigalgs — cannot be negotiated: TLS 1.3 is not enabled "
+          "(force-tlsv10, line 1)"),
       (V, "TLS: RSA in sigalgs"), (V, "TLS: ecdsa_secp256r1_sha256 in ssl-default-bind-sigalgs"),
       (V, "TLS: rsa_pss_rsae_sha256 in ssl-default-bind-client-sigalgs"),
       (W, "TLS: SSLv3 in force-sslv3"), (W, "TLS: TLSv1.0 in force-tlsv10"),

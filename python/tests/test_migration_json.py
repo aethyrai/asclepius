@@ -37,7 +37,8 @@ def test_markdown_is_rendered_from_the_data(tree, tmp_path, framework):
     assert migrate.render_markdown(data) == (tmp_path / "out" / "MIGRATION_PLAN.md").read_text()
     assert data["type"] == "pq-migration-plan" and data["framework"] == framework
     assert {p["family"] for p in data["primitives"]} <= set(mitigation.FAMILIES) and len(data["primitives"]) >= 3
-    assert set(data["primitives"][0]) == {"family", "exposure", "locations", "languages", "target", "recommendation"}
+    assert set(data["primitives"][0]) == {"family", "exposure", "locations", "fix_types", "languages", "target",
+                                          "recommendation"}
 
 
 def test_the_scaffold_files_are_rendered_from_the_samples(tree, tmp_path):
@@ -167,8 +168,9 @@ def test_plan_data_is_the_interface_of_the_page(tree):
     data = migrate.plan_data(str(tree), "0.2.0", findings, risk.Scorer(), None, None)
     assert set(data) == {"tool", "type", "version", "path", "framework", "risk_inputs", "exposure_summary",
                          "counts", "languages", "primitives", "dependencies", "tls_settings", "inventory",
-                         "sections", "samples"}
-    assert data["inventory"] is None and data["counts"]["families"] == len(data["primitives"])
+                         "sections", "samples", "profile"}
+    assert data["inventory"] is None and data["profile"] is None
+    assert data["counts"]["families"] == len(data["primitives"])
     assert set(data["primitives"][0]["recommendation"]) == {"summary", "extra", "transition", "steps", "libraries"}
     assert migrate.plan_data(str(tree), "0.2.0", findings, risk.Scorer(), "omb-m-26-15", None)["sections"] == []
 

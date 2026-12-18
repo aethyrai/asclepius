@@ -1,5 +1,7 @@
 // Migration: the inventory by transition state, filtered by module.
 import { el } from "./dom.js";
+import { relLocation, fixTypeText } from "./model.js";
+import { profileCard, planProfile } from "./profile.js";
 import { dotEl, pct, locEl, sourceTag, plural, kvRow, lbl } from "./ui.js";
 
 export function render(m, r, act) {
@@ -14,7 +16,7 @@ export function render(m, r, act) {
     el("div", { class: "meter-head" },
       el("div", { class: "meter-lead" },
         el("div", { class: "meter-pct" }, m.transitionPct + "%"),
-        el("div", { class: "meter-label" }, "PQ-safe share of the inventory, by primitive")),
+        el("div", { class: "meter-label" }, "PQ-safe share of the algorithms, by primitive. Dependencies are not counted")),
       el("div", { class: "meter-legend" },
         el("span", { class: "t-shor" }, m.counts.shor + " Shor-breakable"),
         el("span", { class: "t-grover" }, m.counts.grover + " Grover-weakened"),
@@ -23,6 +25,9 @@ export function render(m, r, act) {
       el("div", { class: "seg seg-safe", vars: { "--w": pct(m.counts.safe, total) } }),
       el("div", { class: "seg seg-grover", vars: { "--w": pct(m.counts.grover, total) } }),
       el("div", { class: "seg seg-shor", vars: { "--w": pct(m.counts.shor, total) } }))));
+
+  const pc = profileCard(m.profile);
+  if (pc) page.appendChild(pc);
 
   const chips = el("div", { class: "chips chips-loose", role: "group", "aria-label": "Filter by module" });
   m.modules.forEach(function (n) {
@@ -59,6 +64,7 @@ function plan(m) {
   box.appendChild(el("p", { class: "h-sub" }, plural(counts.families || 0, "family", "families") + " to migrate, " +
     plural(counts.actionable || 0, "location", "locations") + " in source, " + plural(counts.mentions || 0, "mention", "mentions") +
     " elsewhere. Languages: " + ((p.languages || []).join(", ") || "none") + ". Version " + (p.version || "not stated") + "."));
+  if (fixTypeText(counts.fix_types)) box.appendChild(el("p", { class: "h-sub" }, "Work by kind of change: " + fixTypeText(counts.fix_types) + "."));
 
   (p.primitives || []).forEach(function (pr) {
     const ex = pr.exposure || {}, rec = pr.recommendation || {};
@@ -71,6 +77,7 @@ function plan(m) {
       targets.appendChild(el("li", null, t.kind + ": " + t.classical + " → " + t.pq_target + (t.hybrid ? " (hybrid " + t.hybrid + ")" : "") + ", strong " + t.strong_target));
     });
     card.appendChild(targets);
+    if (fixTypeText(pr.fix_types)) card.appendChild(kvRow("Kind of change", fixTypeText(pr.fix_types)));
     if (rec.summary) card.appendChild(el("p", { class: "fw-text" }, rec.summary));
     if (rec.extra) card.appendChild(el("p", { class: "fw-text" }, rec.extra));
     if (rec.transition) card.appendChild(el("p", { class: "h-sub fw-text" }, rec.transition));
@@ -81,14 +88,17 @@ function plan(m) {
     }
     (rec.libraries || []).forEach(function (lib) { card.appendChild(kvRow(lib.language + " library", lib.name + ": " + lib.install + " (in " + lib.manifest + ")")); });
     const locs = el("ul", { class: "plan-list m" });
-    (pr.locations || []).forEach(function (l) { locs.appendChild(el("li", null, locEl(l, null, 72))); });
+    (pr.locations || []).forEach(function (l) { locs.appendChild(el("li", null, locEl(l, null, 72, relLocation(l, m.meta.roots)))); });
     card.appendChild(locs);
     box.appendChild(card);
   });
 
+  const pp = planProfile(p.profile);
+  if (pp) box.appendChild(pp);
+
   const extra = el("div", { class: "plan-card" }, el("h3", { class: "fw-name" }, "Dependencies and settings"));
-  (p.dependencies || []).forEach(function (d) { extra.appendChild(kvRow(String(d.detail), String(d.location))); });
-  (p.tls_settings || []).forEach(function (d) { extra.appendChild(kvRow(String(d.detail), String(d.location))); });
+  (p.dependencies || []).forEach(function (d) { extra.appendChild(kvRow(String(d.detail), relLocation(d.location, m.meta.roots))); });
+  (p.tls_settings || []).forEach(function (d) { extra.appendChild(kvRow(String(d.detail), relLocation(d.location, m.meta.roots))); });
   if (!(p.dependencies || []).length && !(p.tls_settings || []).length) extra.appendChild(el("p", { class: "fw-sub" }, "None in the plan."));
   box.appendChild(extra);
 
@@ -122,7 +132,7 @@ function migCol(r, act, title, tone, assets) {
       el("div", { class: "card-head" },
         el("div", { class: "card-name" }, a.name),
         a.risk.key === "safe" ? el("span", { class: "tick", "aria-label": "post-quantum" }, "✓") : null),
-      el("div", { class: "m muted card-loc" }, locEl(a.occurrences[0].location, null, 36), a.count > 1 ? " +" + (a.count - 1) : ""),
+      el("div", { class: "m muted card-loc" }, locEl(a.occurrences[0].location, null, 36, a.occurrences[0].display), a.count > 1 ? " +" + (a.count - 1) : ""),
       el("div", { class: "card-tags" },
         el("span", { class: "pill" }, a.moduleList[0] || a.ecosystem || "src"),
         a.risk.key === "shor" || a.risk.key === "grover" ? el("span", { class: "m card-target" }, "Target: " + a.target) : null)));

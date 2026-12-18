@@ -113,10 +113,10 @@ function shareCard(m) {
   return el("section", { class: "fw" },
     el("div", { class: "fw-head" },
       el("div", null, el("h3", { class: "fw-name" }, "Post-quantum transition"),
-        el("div", { class: "fw-sub" }, "PQ-safe share of the inventory"))),
+        el("div", { class: "fw-sub" }, "PQ-safe share of the algorithms. Dependencies are not counted"))),
     el("div", { class: "fw-meter" },
       el("div", { class: "bar6" }, el("div", { class: "bar6-fill seg-safe", vars: { "--w": m.transitionPct + "%" } })),
-      el("div", { class: "m muted small" }, m.counts.safe + " of " + plural(total, "primitive", "primitives"))));
+      el("div", { class: "m muted small" }, m.counts.safe + " of " + plural(total, "algorithm", "algorithms"))));
 }
 
 // The disclosed scope: what the scan covered and what it did not. From the attestation, else from

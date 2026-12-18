@@ -51,7 +51,9 @@ def test_nginx_protocols_and_ciphers(tmp_path):
     assert got == {
         ("quantum-weakened", "TLS: TLSv1 in ssl_protocols", "1"),
         ("quantum-vulnerable", "TLS: ECDHE-RSA-AES256-GCM-SHA384 in ssl_ciphers", "2"),
-        ("quantum-safe", "TLS: X25519MLKEM768 in ssl_ecdh_curve", "3"),
+        # ssl_protocols has no TLSv1.3, and ML-KEM groups exist in TLS 1.3 only
+        ("quantum-vulnerable", "TLS: X25519MLKEM768 in ssl_ecdh_curve — cannot be negotiated: "
+                               "TLS 1.3 is not enabled (ssl_protocols, line 1)", "3"),
         ("quantum-vulnerable", "TLS: prime256v1 in ssl_ecdh_curve", "3"),
     }
 

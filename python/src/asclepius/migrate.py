@@ -21,8 +21,9 @@ from pathlib import Path
 
 from asclepius import frameworks
 from asclepius import mitigation as mit
-from asclepius.engine import ACTIONABLE_RELEVANCE, Finding, finding_relevance
-from asclepius.report import _clean
+from asclepius import profiles as prof
+from asclepius.engine import ACTIONABLE_RELEVANCE, FIX_TYPES, Finding, finding_relevance, fix_type
+from asclepius.report import FIX_TYPE_LABELS, _clean
 from asclepius.risk import Exposure, Scorer, sort_key, summary_from_inputs
 
 # vulnerable/weakened are migratable here; safe/dependency are handled separately.
@@ -43,7 +44,8 @@ def _group(findings: list[Finding], scorer: Scorer | None = None) -> tuple[list[
     deps: list[Finding] = []
     for f in findings:
         if f.category == "quantum-dependency":
-            deps.append(f)
+            if not f.transitive:         # a library that only a lock file names: inventory, not worklist
+                deps.append(f)
             continue
         if f.category not in _SEV_ORDER or not _actionable(f):
             continue
@@ -53,7 +55,10 @@ def _group(findings: list[Finding], scorer: Scorer | None = None) -> tuple[list[
         g = groups.get(m.family)
         if g is None:
             g = groups[m.family] = {"family": m.family, "mit": m, "exposure": Exposure("unknown", None),
-                                    "sev": _SEV_ORDER[f.category], "locations": [], "languages": []}
+                                    "sev": _SEV_ORDER[f.category], "locations": [], "languages": [],
+                                    "fix_types": {}}
+        kind = fix_type(f) or "code"
+        g["fix_types"][kind] = g["fix_types"].get(kind, 0) + 1
         e = scorer.exposure(f)
         if sort_key(f, e)[:3] < sort_key(f, g["exposure"])[:3]:
             g["exposure"] = e            # a family is as urgent as its most exposed location
@@ -123,7 +128,7 @@ def _pairs(findings: list[Finding]) -> list[dict]:
 
 
 def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer | None = None,
-              framework: str | None = None, inventory: dict | None = None) -> dict:
+              framework: str | None = None, inventory: dict | None = None, profile: str | None = None) -> dict:
     """The migration plan as data: the source of migration.json, MIGRATION_PLAN.md and scaffold/."""
     scorer = scorer or Scorer()
     fams, deps = _group(findings, scorer)
@@ -133,10 +138,12 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
     return complete({
         "tool": "asclepius", "type": PLAN_TYPE, "version": version, "path": _clean(path),
         "framework": (framework or "").strip().lower() if omb else None,
+        "profile": profile,
         "risk_inputs": scorer.inputs(),
         "mentions": mentions,
         "primitives": [{"family": g["family"], "exposure": g["exposure"].as_dict(),
-                        "locations": [_clean(loc) for loc, _lang in g["locations"]]} for g in fams],
+                        "locations": [_clean(loc) for loc, _lang in g["locations"]],
+                        "fix_types": _ordered(g["fix_types"])} for g in fams],
         "dependencies": _pairs(deps),
         "tls_settings": _pairs(tls),
         "inventory": None if inventory is None else {**inventory, "scans": list(inventory["scans"]),
@@ -144,11 +151,17 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
     })
 
 
+def _ordered(counts: dict[str, int]) -> dict[str, int]:
+    return {k: counts[k] for k in FIX_TYPES if counts.get(k)}
+
+
 def core_of(data: dict) -> dict:
     """The part of a plan that the scan supplies. `complete(core_of(d)) == d` for a plan of the tool."""
     core = {k: data[k] for k in _CORE_KEYS}
     core["mentions"] = data["counts"]["mentions"]
-    core["primitives"] = [{k: p[k] for k in ("family", "exposure", "locations")} for p in data["primitives"]]
+    core["profile"] = data["profile"]["name"] if data["profile"] else None
+    core["primitives"] = [{k: p[k] for k in ("family", "exposure", "locations", "fix_types")}
+                          for p in data["primitives"]]
     return core
 
 
@@ -164,7 +177,8 @@ def complete(core: dict) -> dict:
             lib = mit.library_for(lang)
             libraries.append({"language": lang, "name": lib.name, "install": lib.install, "manifest": lib.manifest})
         primitives.append({
-            "family": p["family"], "exposure": p["exposure"], "locations": p["locations"], "languages": languages,
+            "family": p["family"], "exposure": p["exposure"], "locations": p["locations"],
+            "fix_types": p["fix_types"], "languages": languages,
             "target": [{"kind": u.kind, "classical": u.classical, "pq_target": u.pq_target,
                         "hybrid": u.hybrid, "strong_target": u.strong_target} for u in m.usages],
             "recommendation": {"summary": m.summary, "extra": m.extra, "transition": m.transition,
@@ -183,11 +197,13 @@ def complete(core: dict) -> dict:
         "framework": core["framework"], "risk_inputs": core["risk_inputs"],
         "exposure_summary": summary_from_inputs(core["risk_inputs"]),
         "counts": {"actionable": sum(len(p["locations"]) for p in primitives), "families": len(primitives),
-                   "mentions": core["mentions"]},
+                   "mentions": core["mentions"],
+                   "fix_types": _ordered({k: sum(p["fix_types"].get(k, 0) for p in primitives) for k in FIX_TYPES})},
         "languages": languages, "primitives": primitives, "dependencies": core["dependencies"],
         "tls_settings": core["tls_settings"], "inventory": core["inventory"], "samples": samples,
     }
     data["sections"] = _omb_sections(data) if core["framework"] else []
+    data["profile"] = prof.plan_section(core["profile"]) if core["profile"] else None
     return data
 
 
@@ -253,7 +269,10 @@ def _omb_sections(d: dict) -> list[dict]:
 
 def render_markdown(d: dict) -> str:
     """MIGRATION_PLAN.md from the plan data, as a deterministic Markdown string."""
-    return _render_omb(d) if d["sections"] else _render_plain(d)
+    text = _render_omb(d) if d["sections"] else _render_plain(d)
+    if d["profile"]:
+        text = text.rstrip("\n") + "\n" + "\n".join(prof.render_plan_section(d["profile"])) + "\n"
+    return text
 
 
 def _render_omb(d: dict) -> str:
@@ -298,6 +317,12 @@ def _render_plain(d: dict) -> str:
             out.append(f"| {p['family']} | {u['kind']} | {u['classical']} | {u['pq_target']} | "
                        f"{u['hybrid'] or '—'} | {u['strong_target']} | {len(p['locations'])} |")
 
+    out.append("\n## Work by kind of change\n")
+    out.append("| Kind of change | Locations |")
+    out.append("|---|---|")
+    for kind, n in d["counts"]["fix_types"].items():
+        out.append(f"| {FIX_TYPE_LABELS[kind]} | {n} |")
+
     out.append("\n## Migration order\n")
     for i, p in enumerate(prims, 1):
         rec = p["recommendation"]
@@ -305,6 +330,8 @@ def _render_plain(d: dict) -> str:
         out.append(f"### {i}. {p['family']} — {len(p['locations'])} location(s)"
                    + (f" — {label}" if label else "") + "\n")
         out.append(rec["summary"])
+        out.append("\nKind of change: " + ", ".join(f"{FIX_TYPE_LABELS[k].lower()} ({n})"
+                                                  for k, n in p["fix_types"].items()))
         if rec["extra"]:
             out.append(f"> {rec['extra']}")
         if rec["transition"]:
@@ -366,11 +393,11 @@ def format_json(d: dict) -> str:
 
 def write_migration(outdir: str | Path, path: str, findings: list[Finding], version: str,
                     scorer: Scorer | None = None, framework: str | None = None,
-                    inventory: dict | None = None) -> dict:
+                    inventory: dict | None = None, profile: str | None = None) -> dict:
     """Write migration.json, MIGRATION_PLAN.md and scaffold/ into outdir, all from ONE plan. Returns
     a manifest. Never touches source."""
     outdir = Path(outdir)
-    data = plan_data(path, version, findings, scorer, framework, inventory)
+    data = plan_data(path, version, findings, scorer, framework, inventory, profile)
     outdir.mkdir(parents=True, exist_ok=True)
     (outdir / "migration.json").write_text(format_json(data), encoding="utf-8")
     (outdir / "MIGRATION_PLAN.md").write_text(render_markdown(data), encoding="utf-8")

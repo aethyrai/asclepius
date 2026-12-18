@@ -23,10 +23,12 @@ from asclepius import (
     ownreports,
     packs,
     policy,
+    profiles,
     report,
     risk,
     rollup,
     signing,
+    status,
     texts,
 )
 
@@ -180,6 +182,12 @@ def _apply_gating(findings: list, args: argparse.Namespace, default_fail_on: str
     if notes:
         print("gating: " + "; ".join(notes), file=sys.stderr)
     return kept, (1 if policy.failing(gate, fail_on) else 0), gating
+
+
+def _add_profile_flag(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--profile", choices=profiles.PROFILES,
+                   help="also read the findings against a stricter algorithm table (report only: it changes no "
+                        f"category, exit code or quantum_ready): {', '.join(profiles.PROFILES)}")
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -474,8 +482,19 @@ def _unreadable_note(count: int, sample: list[str]) -> str:
             f"(permission denied?): {shown}")
 
 
+def _status_tag(entry: dict | None) -> str:
+    """The state of a finding in the status file, for the text report."""
+    if entry is None:
+        return ""
+    if entry["state"] == "done":
+        return "  [status: marked done, still found]"
+    owner = f", {report._clean(entry['owner'])}" if entry.get("owner") else ""
+    return f"  [status: {entry['state']}{owner}]"
+
+
 def _print_pq_text(pack: packs.Pack, findings: list, root: str, scorer: risk.Scorer | None = None,
-                   blocked: bool = False) -> None:
+                   blocked: bool = False, profile: str | None = None,
+                   status_entries: dict | None = None) -> None:
     print(f"asclepius {__version__} — post-quantum readiness scan ({pack.id})")
     print(f"scanned: {root}")
     if pack.source_path:
@@ -505,8 +524,10 @@ def _print_pq_text(pack: packs.Pack, findings: list, root: str, scorer: risk.Sco
         conf = "" if f.confidence == "high" else f"  [{f.confidence}-confidence]"
         label = scorer.exposure(f).label()
         scored = scored or bool(label)
+        status = profiles.status_for(profile, f)
         print(f"  [{tag}] {report._clean(f.detail)}  ({report._clean(f.location)}){conf}"
-              + (f"  [{label}]" if label else ""))
+              + (f"  [{label}]" if label else "") + (f"  [{profiles.LABELS[status]}]" if status else "")
+              + _status_tag((status_entries or {}).get(f.fingerprint)))
     vuln = sum(1 for f in findings if f.category == "quantum-vulnerable")
     weak = sum(1 for f in findings if f.category == "quantum-weakened")
     safe = sum(1 for f in findings if f.category == "quantum-safe")
@@ -514,6 +535,9 @@ def _print_pq_text(pack: packs.Pack, findings: list, root: str, scorer: risk.Sco
     extra = (f" + {safe} already PQ-safe" if safe else "") + (f" + {dep} crypto dependency(ies)" if dep else "")
     print(f"\nsummary: {vuln} Shor-breakable + {weak} weakened{extra} crypto usage(s)")
     print("plan migration to ML-KEM (FIPS 203, key exchange) / ML-DSA (FIPS 204, signatures).")
+    if profile is not None:
+        print(profiles.summary_line(profiles.block(profile, findings)))
+        print(profiles.dates_line())
     if scored:
         print(scorer.summary_line())
     if note:
@@ -606,7 +630,8 @@ WEB_RUNTIME: tuple[str, ...] = (
     "index.html", "app.js", "sample-data.js",
     # the ES modules of the page, one concern each (see web/README.md)
     "dom.js", "ui.js", "model.js", "route.js", "integrity.js", "loader.js", "shell.js", "view-overview.js",
-    "view-exposure.js", "view-migration.js", "view-evidence.js", "panel-detail.js", "dialog-integrity.js",
+    "view-exposure.js", "view-migration.js", "view-evidence.js", "view-certificates.js", "view-deadlines.js",
+    "view-changes.js", "panel-detail.js", "dialog-integrity.js", "profile.js",
     "signer-builds.js",   # the module builds that this version accepts (generated from data/signer-builds.json)
     # the styles, the two bundled fonts and their licence (OFL 1.1)
     "tokens.css", "fonts.css", "layout.css", "components.css",
@@ -699,7 +724,10 @@ def _pq_scan(pack: packs.Pack, path: str, *,
         own_set = frozenset(own)
         resolved = [f for f in resolved
                     if f.location not in own_set and f.location.rsplit(":", 1)[0] not in own_set]
-    return _stamp(resolved + cs.findings + deps, pack), cs, own
+    stamped = _stamp(resolved + cs.findings + deps, pack)
+    # a stable id for each finding: the key of the status file and of SARIF partialFingerprints
+    stamped = [replace(f, fingerprint=fp) for f, fp in zip(stamped, status.fingerprints(stamped, path))]
+    return stamped, cs, own
 
 
 def _cbom_path(attestation_out: str) -> Path:
@@ -736,6 +764,17 @@ def cmd_pq_scan(args: argparse.Namespace) -> int:
         scorer = risk.Scorer(_load_risk(args))
     except policy.PolicyError:
         scorer = risk.Scorer()   # _apply_gating already reported the broken policy and set exit 2
+    entries, tracked = None, None
+    try:
+        if args.status:          # a person's decisions: shown, never a gate
+            entries, sha = status.load(args.status)
+            tracked = status.tracking(findings, entries, args.status, sha)
+        if args.write_status:
+            added = status.write(args.write_status, findings)
+            print(f"wrote status file: {added} new finding(s) -> {args.write_status}", file=sys.stderr)
+    except (status.StatusError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     notes = _settings_notes(cs) + ([_own_reports_note(own)] if own else [])
     props = _scan_properties(pack, cs)
     props["asclepius:risk-inputs"] = json.dumps(scorer.inputs(), sort_keys=True)
@@ -743,7 +782,8 @@ def cmd_pq_scan(args: argparse.Namespace) -> int:
         props["asclepius:own-reports-skipped"] = str(len(own))
     if args.format == "json":
         result = report.build_result(pack, findings, ["codebase"], coverage=coverage, gating=gating,
-                                     risk=scorer, unreadable=unreadable)
+                                     risk=scorer, unreadable=unreadable, profile=args.profile,
+                                     status_entries=entries, tracking=tracked)
         if n_unreadable or cs.blocks_readiness:
             result["clean"] = False   # part of the tree is unknown: never "clean" (see coverage)
         _add_pack_origin(result, pack)
@@ -752,11 +792,12 @@ def cmd_pq_scan(args: argparse.Namespace) -> int:
         result["ast_scan"] = bool(getattr(args, "ast", False))
         print(report.format_json(result))
     elif args.format == "sarif":
-        print(report.format_sarif(pack, findings, gating, props, scorer))
+        print(report.format_sarif(pack, findings, gating, props, scorer, args.profile, entries))
     elif args.format == "cbom":
         print(report.format_cbom(findings, props, scorer))
     else:
-        _print_pq_text(pack, findings, root, scorer, blocked=bool(n_unreadable) or cs.blocks_readiness)
+        _print_pq_text(pack, findings, root, scorer, blocked=bool(n_unreadable) or cs.blocks_readiness,
+                       profile=args.profile, status_entries=entries)
         if cs.files_read:
             print(f"note: {_SETTINGS_NOTE}")
     # the notes go to stdout with the text report, and to stderr beside a machine-readable document
@@ -822,12 +863,26 @@ def _add_pack_origin(result: dict, pack: packs.Pack) -> None:
 
 
 def _result_for(pack: packs.Pack, path: str, scanned: tuple[list, configscan.ConfigScan, list[str]],
-                risk_cfg: risk.RiskConfig | None = None) -> dict:
-    """The scan result (the data of `pq-scan --format json`) from one `_pq_scan` output."""
+                risk_cfg: risk.RiskConfig | None = None, baseline: str | None = None,
+                profile: str | None = None, status_path: str | None = None) -> dict:
+    """The scan result (the data of `pq-scan --format json`) from one `_pq_scan` output. With a
+    `baseline` file, each finding states whether it is new, and `gating` the counts (the dashboard
+    gates nothing: `fail_on` is "never")."""
     findings, cs, own = scanned
     coverage, unreadable = _scan_coverage(path, cs, own)
+    entries, tracked = None, None
+    if status_path is not None:      # a StatusError is a ValueError: the caller exits 2
+        entries, sha = status.load(status_path)
+        tracked = status.tracking(findings, entries, status_path, sha)
+    gating = None
+    if baseline is not None:
+        new, fixed = policy.diff(findings, policy.read_baseline(baseline))
+        gating = {"fail_on": "never", "suppressed": 0,
+                  "baseline": {"path": baseline, "new": len(new), "unchanged": len(findings) - len(new),
+                               "fixed": fixed, "_new_ids": frozenset(id(f) for f in new)}}
     result = report.build_result(pack, findings, ["codebase"], coverage=coverage, risk=risk.Scorer(risk_cfg),
-                                 unreadable=unreadable)
+                                 unreadable=unreadable, gating=gating, profile=profile,
+                                 status_entries=entries, tracking=tracked)
     if coverage["unreadable_paths"] or cs.blocks_readiness:
         result["clean"] = False   # part of the tree is unknown: never "clean" (see coverage)
     _add_pack_origin(result, pack)
@@ -840,7 +895,8 @@ STATEMENT_FORMAT = "3"      # schema_version of a signed statement: "3" names th
 
 def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public: str | None,
                       prescanned: tuple[list, configscan.ConfigScan, list[str]] | None = None,
-                      risk_cfg: risk.RiskConfig | None = None, module: dict | None = None) -> dict:
+                      risk_cfg: risk.RiskConfig | None = None, module: dict | None = None,
+                      profile: str | None = None) -> dict:
     """Build the (unsigned) PQ-readiness attestation document for a scanned path.
 
     Shared by `asc attest`, `asc dashboard`, and `asc tui`. `prescanned` lets a caller pass the
@@ -888,10 +944,14 @@ def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public
         # quantum_ready rule, and `risk_inputs` states every input, the formula and its source.
         "findings": [
             {"category": f.category, "detail": f.detail, "location": f.location,
-             "exposure": scorer.exposure(f).as_dict()} for f in findings
+             "exposure": scorer.exposure(f).as_dict(),
+             **profiles.finding_fields(profile, f)}
+            for f in findings
         ],
         "risk_inputs": scorer.inputs(),
     }
+    if profile is not None:      # report only: quantum_ready above does not read it
+        attestation["profile"] = profiles.block(profile, findings)
     if framework:
         attestation["framework"] = framework
         _check_framework(framework)   # fail closed: signed evidence never carries a label that maps nothing
@@ -921,7 +981,8 @@ def _attestation_dict(pack: packs.Pack, path: str, framework: str | None, public
 def _signed_evidence(pack: packs.Pack, path: str, framework: str | None, public: str | None,
                      secret: str, cbom_name: str,
                      prescanned: tuple[list, configscan.ConfigScan, list[str]] | None = None,
-                     risk_cfg: risk.RiskConfig | None = None) -> tuple[dict, bytes, bytes, bytes]:
+                     risk_cfg: risk.RiskConfig | None = None,
+                     profile: str | None = None) -> tuple[dict, bytes, bytes, bytes]:
     """Scan once and return (attestation, attestation bytes, signature, CBOM bytes).
 
     The CBOM is built first and its hash goes into the envelope, so the one signature seals the
@@ -936,7 +997,7 @@ def _signed_evidence(pack: packs.Pack, path: str, framework: str | None, public:
     props["asclepius:risk-inputs"] = json.dumps(scorer.inputs(), sort_keys=True)
     cbom = report.format_cbom(findings, props, scorer).encode("utf-8")
     attestation = _attestation_dict(pack, path, framework, public, prescanned=scanned, risk_cfg=risk_cfg,
-                                    module=signing.module_block(info))
+                                    module=signing.module_block(info), profile=profile)
     attestation["cbom"] = {"file": cbom_name, "sha256": _sha256_tag(cbom)}
     blob = json.dumps(attestation, indent=2, sort_keys=True).encode("utf-8")
     sig, signed_by = signing.sign(Path(secret), blob)
@@ -974,7 +1035,8 @@ def cmd_attest(args: argparse.Namespace) -> int:
             return 2
     try:
         attestation, blob, sig, cbom = _signed_evidence(
-            pack, args.path, args.framework, args.public, args.secret, cbom_out.name, risk_cfg=risk_cfg)
+            pack, args.path, args.framework, args.public, args.secret, cbom_out.name, risk_cfg=risk_cfg,
+            profile=args.profile)
         _write_all([(cbom_out, cbom), (out, blob), (sig_out, sig)])
     except signing.SignatureError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -1025,7 +1087,8 @@ def _web_assets_dir() -> Path:
 
 def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | None,
                     secret: str | None, public: str | None, framework: str | None,
-                    risk_cfg: risk.RiskConfig | None = None) -> dict:
+                    risk_cfg: risk.RiskConfig | None = None, baseline: str | None = None,
+                    profile: str | None = None, status_path: str | None = None) -> dict:
     """Assemble the static dashboard into out_dir and (optionally) inject a real scan:
     results.json plus, when a signing key is given, a signed attestation.json. Returns a manifest.
     """
@@ -1042,7 +1105,7 @@ def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | 
     evidence: list[tuple[Path, bytes]] = []
     if scan_path is not None and pack is not None:
         scanned = _pq_scan(pack, scan_path)   # ONE scan feeds results.json and the attestation
-        result = _result_for(pack, scan_path, scanned, risk_cfg)
+        result = _result_for(pack, scan_path, scanned, risk_cfg, baseline, profile, status_path)
         data.append(("results.json", json.dumps(result, indent=2)))
         manifest["scanned"] = scan_path
         manifest["findings"] = len(result.get("findings", []))
@@ -1050,13 +1113,13 @@ def _build_web_pack(out_dir: Path, *, scan_path: str | None, pack: packs.Pack | 
         from asclepius import migrate as mg
 
         plan = mg.plan_data(scan_path, __version__, scanned[0], risk.Scorer(risk_cfg), framework,
-                            _plan_inventory(pack, scanned[1], scanned[0]))
+                            _plan_inventory(pack, scanned[1], scanned[0]), profile)
         data.append(("migration.json", mg.format_json(plan)))
         manifest["migration"] = True
         if secret:
             _att, blob, sig, cbom = _signed_evidence(pack, scan_path, framework, public, secret,
                                                      "attestation.cbom.json", prescanned=scanned,
-                                                     risk_cfg=risk_cfg)
+                                                     risk_cfg=risk_cfg, profile=profile)
             evidence = [(out_dir / "attestation.cbom.json", cbom), (out_dir / "attestation.json", blob),
                         (out_dir / "attestation.json.sig", sig)]
             manifest["signed"] = True
@@ -1265,13 +1328,20 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     scan_path = None if args.no_scan else (args.path or ".")
     if scan_path is not None and not _require_scan_dir(scan_path):
         return 2
+    if args.baseline and scan_path is None:
+        print("error: --baseline needs a scan: it compares this scan with the baseline", file=sys.stderr)
+        return 2
+    if args.baseline and not Path(args.baseline).is_file():
+        print(f"error: baseline file not found: {args.baseline}", file=sys.stderr)
+        return 2
 
     # Build mode: write the static web pack to a directory and exit (deployment / air-gap copy).
     if args.build:
         out = Path(args.build)
         try:
             man = _build_web_pack(out, scan_path=scan_path, pack=pack, secret=args.secret,
-                                  public=args.public, framework=args.framework, risk_cfg=risk_cfg)
+                                  public=args.public, framework=args.framework, risk_cfg=risk_cfg,
+                                  baseline=args.baseline, profile=args.profile, status_path=args.status)
         except (packs.PackError, signing.SignatureError, OSError, ValueError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
@@ -1290,7 +1360,8 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     serve_dir = Path(tempfile.mkdtemp(prefix="asclepius-dashboard-"))
     try:
         man = _build_web_pack(serve_dir, scan_path=scan_path, pack=pack, secret=args.secret,
-                              public=args.public, framework=args.framework, risk_cfg=risk_cfg)
+                              public=args.public, framework=args.framework, risk_cfg=risk_cfg,
+                              baseline=args.baseline, profile=args.profile, status_path=args.status)
         what = f"real scan of {scan_path}" + (" (signed)" if man["signed"] else "") if scan_path else "sample scan"
         return _serve_directory(serve_dir, args, what)
     except (packs.PackError, signing.SignatureError, OSError, ValueError) as e:
@@ -1418,7 +1489,8 @@ def cmd_migrate(args: argparse.Namespace) -> int:
         print(line, file=sys.stderr)
     try:
         inventory = _plan_inventory(pack, cs, findings)
-        man = mg.write_migration(outdir, path, findings, __version__, scorer, args.framework, inventory)
+        man = mg.write_migration(outdir, path, findings, __version__, scorer, args.framework, inventory,
+                                 args.profile)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -1553,6 +1625,12 @@ def build_parser() -> argparse.ArgumentParser:
     pq_base = pq.add_mutually_exclusive_group()
     pq_base.add_argument("--baseline", help="fail only on findings NOT in this baseline (track migration)")
     pq_base.add_argument("--write-baseline", help="write the current findings as a baseline file")
+    _add_profile_flag(pq)
+    pq_status = pq.add_mutually_exclusive_group()
+    pq_status.add_argument("--status", metavar="FILE",
+                           help="status file: show the state, owner and note of each finding it names (never a gate)")
+    pq_status.add_argument("--write-status", metavar="FILE",
+                           help="add each new finding to this status file as `open` (existing entries stay)")
     pq.set_defaults(func=cmd_pq_scan, needs_packs=True)
 
     at = sub.add_parser("attest", help="emit an ML-DSA-signed PQ-readiness attestation (evidence)")
@@ -1568,6 +1646,7 @@ def build_parser() -> argparse.ArgumentParser:
     at.add_argument("-o", "--output", help="attestation output (default: attestation.json)")
     at.add_argument("--cbom-output", metavar="FILE",
                     help="CBOM output (default: beside the attestation, <name>.cbom.json)")
+    _add_profile_flag(at)
     at.set_defaults(func=cmd_attest, needs_packs=True)
 
     mig = sub.add_parser("migrate",
@@ -1580,6 +1659,7 @@ def build_parser() -> argparse.ArgumentParser:
     mig.add_argument("-o", "--output", help="output directory (default: asclepius-migration)")
     mig.add_argument("--force", action="store_true", help="overwrite a non-empty output directory")
     mig.add_argument("--framework", help="write the plan in the section order of a framework: omb-m-26-15")
+    _add_profile_flag(mig)
     mig.set_defaults(func=cmd_migrate, needs_packs=True)
 
     db = sub.add_parser("dashboard",
@@ -1595,6 +1675,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="ML-DSA secret key — also sign an attestation so the Evidence view is signed")
     db.add_argument("--public", help="public key to embed a signer key_id in the attestation")
     db.add_argument("--framework", help=f"controls for the attestation: {fw_known}")
+    _add_profile_flag(db)
+    db.add_argument("--status", metavar="FILE", help="status file: the page shows the state of each finding it names")
+    db.add_argument("--baseline", help="baseline file of `pq-scan --write-baseline`: the Changes view shows "
+                                       "the new, unchanged and fixed findings")
     db.add_argument("--serve", metavar="DIR",
                     help="serve a directory that `--build` wrote: no scan, no file written, loopback only")
     db.add_argument("--build", metavar="DIR",

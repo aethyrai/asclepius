@@ -1,6 +1,7 @@
 // The detail panel of one primitive (a CBOM entry). The item comes from the address (`item=`).
 import { el, frag } from "./dom.js";
-import { CWE } from "./model.js";
+import { CWE, FIX_LABEL, STATE_LABEL, fixTypeText } from "./model.js";
+import { statusTag } from "./profile.js";
 import { lbl, dotEl, kvRow, riskTone, locEl } from "./ui.js";
 
 export function findAsset(m, id) {
@@ -34,6 +35,17 @@ function planBlock(m, a) {
   return block;
 }
 
+// The inventory record of a parsed certificate (the `certificate` field of a finding).
+export function certBlock(c) {
+  const v = function (x) { return x === undefined || x === null ? "not stated" : String(x); };
+  return el("div", { class: "occ-cert" },
+    kvRow("Subject", v(c.subject)), kvRow("Issuer", v(c.issuer)),
+    kvRow("Signed", c.self_signed === true ? "self-signed" : c.self_signed === false ? "by the issuer (not self-signed)" : "not stated"),
+    kvRow("Valid", v(c.not_before) + " to " + v(c.not_after)),
+    kvRow("Key", v(c.key)), kvRow("Signature algorithm", v(c.signature_algorithm)),
+    kvRow("Serial", v(c.serial)), kvRow("SHA-256", v(c.sha256)));
+}
+
 export function render(m, r, act) {
   const a = findAsset(m, r.item);
   if (!a) return null;
@@ -43,9 +55,14 @@ export function render(m, r, act) {
   a.occurrences.forEach(function (o) {
     const tags = [o.relevance, o.confidence !== "high" ? "confidence " + o.confidence : null, o.severity, o.ecosystem,
       o.packId ? "rules: " + o.packId : null, o.baselineStatus ? "baseline: " + o.baselineStatus : null,
-      o.target ? "scan: " + o.target : null,
+      o.target ? "scan: " + o.target : null, o.fixType ? "fix: " + FIX_LABEL[o.fixType] : null, statusTag(o.profileStatus),
+      o.transitive ? "transitive (lock file)" : null,
       o.exposureYears !== null ? (o.exposureYears > 0 ? "+" : "") + o.exposureYears + " y, " + o.exposureRole : null].filter(Boolean);
-    occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56), el("span", { class: "occ-tags" }, tags.join(" · "))));
+    occ.appendChild(el("li", { class: "occ-row" }, locEl(o.location, "m", 56, o.display), el("span", { class: "occ-tags" }, tags.join(" · ")),
+      o.status ? el("div", { class: "occ-cert" }, kvRow("Status", STATE_LABEL[o.status.state] + (o.status.owner ? ", " + o.status.owner : "")),
+        o.status.note ? kvRow("Note", o.status.note) : null) : null,
+      o.fingerprint ? el("span", { class: "occ-tags m" }, "id " + o.fingerprint) : null,
+      o.certificate ? certBlock(o.certificate) : null));
   });
   const cwes = (CWE[a.category] || []).join(", ") || "none";
   const exposure = a.exposureYears === null ? "no score (only key establishment and signatures are scored)"
@@ -67,7 +84,8 @@ export function render(m, r, act) {
           kvRow("Modules", a.moduleList.join(", ") || a.ecosystem || "none"),
           kvRow("Confidence", a.confidence),
           kvRow("Exposure", exposure),
-          kvRow("Post-quantum target", a.target)),
+          kvRow("Post-quantum target", a.target),
+          fixTypeText(a.fixTypes) ? kvRow("Kind of change", fixTypeText(a.fixTypes)) : null),
         el("div", { class: "section" }, lbl("Where it occurs (file:line)"), occ),
         el("div", { class: "section rec" },
           lbl("Recommendation from the rule pack", "t-accent"),

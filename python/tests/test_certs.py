@@ -37,7 +37,7 @@ def test_scan_certificates_skips_oversize(tmp_path, monkeypatch):
     assert engine.scan_certificates([str(tmp_path)]) == []
 
 
-def test_small_rsa_key_is_weakened(tmp_path):
+def test_small_rsa_key_is_vulnerable_and_undersized(tmp_path):
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -46,4 +46,5 @@ def test_small_rsa_key_is_weakened(tmp_path):
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
     ))
     findings = engine.scan_certificates([str(tmp_path)])
-    assert findings and findings[0].category == "quantum-weakened"  # classically-broken, not just Shor
+    # Shor-breakable at any size; undersized makes it worse, never the Grover category
+    assert findings and findings[0].category == "quantum-vulnerable" and "undersized" in findings[0].detail

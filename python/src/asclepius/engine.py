@@ -5,13 +5,14 @@ from __future__ import annotations
 import ast
 import base64
 import binascii
+import dataclasses
 import fnmatch
 import hashlib
 import json
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -135,16 +136,48 @@ _TEST_SEGMENTS = frozenset((
     "test", "tests", "__tests__", "fixtures", "testdata", "e2e",
     "bench", "benches", "benchmark", "benchmarks", "test-vectors", "test_vectors", "testvectors",
 ))
+# Infrastructure as code: a key that Terraform creates or a certificate that cert-manager issues is
+# live use. By extension, by file name, and for a config file (YAML, JSON, ...) by a folder name.
+_INFRA_EXTS = frozenset((".tf", ".tfvars", ".tfstate", ".hcl", ".bicep", ".pp", ".sls", ".nomad",
+                         ".jsonnet", ".libsonnet"))
+_INFRA_NAMES = frozenset(("dockerfile", "containerfile", "docker-compose.yml", "docker-compose.yaml",
+                          "compose.yml", "compose.yaml", "kustomization.yaml", "kustomization.yml",
+                          "chart.yaml", "values.yaml"))
+_INFRA_SEGMENTS = frozenset((
+    "k8s", "kubernetes", "helm", "charts", "manifests", "deploy", "deployment", "deployments", "ansible",
+    "playbooks", "roles", "terraform", "cloudformation", "cfn", "infra", "infrastructure", "kustomize",
+    "overlays", "argocd", "flux", "pulumi",
+))
 # The actionable tier for migration planning: live crypto you can change.
-ACTIONABLE_RELEVANCE = frozenset(("source", "cert", "settings"))
+ACTIONABLE_RELEVANCE = frozenset(("source", "cert", "settings", "infra"))
 _DOC_SEGMENTS = frozenset(("docs", "doc", "documentation", "examples", "example", "samples", "sample"))
 # Every finding detail of the settings reader (configscan.py) starts with one of these.
 SETTINGS_PREFIXES = ("SSH: ", "TLS: ")
 
 
+# The kind of work that removes a finding. From what the scan saw, never from a guess at the code.
+FIX_TYPES = ("config", "reissue", "code", "upgrade")
+
+
+def fix_type(f: Finding) -> str | None:
+    """"upgrade" a library, "reissue" a certificate or key, change a setting ("config": a settings
+    directive, infrastructure as code, a config file) or change "code". None for a finding that
+    needs no fix (quantum-safe)."""
+    if f.category == "quantum-dependency":
+        return "upgrade"
+    if f.category not in ("quantum-vulnerable", "quantum-weakened"):
+        return None
+    if f.target == "certs":
+        return "reissue"
+    rel = finding_relevance(f.location, f.detail)
+    if rel in ("settings", "infra", "config"):
+        return "config"
+    return "reissue" if rel == "cert" else "code"
+
+
 def finding_relevance(location: str, detail: str = "") -> str:
     """Classify a finding's file for migration relevance:
-    'source' | 'cert' | 'settings' (actionable) · 'test' | 'doc' | 'config' | 'data' (mentions).
+    'source' | 'cert' | 'settings' | 'infra' (actionable) · 'test' | 'doc' | 'config' | 'data' (mentions).
 
     'settings' is a PARSED directive of an SSH/TLS settings file (pass the finding `detail`): it is
     a live setting, not a mention of an algorithm in some config file.
@@ -167,10 +200,13 @@ def finding_relevance(location: str, detail: str = "") -> str:
         return "cert"
     if ext in _SOURCE_EXTS:
         return "source"
+    in_docs = any(seg in _DOC_SEGMENTS for seg in segs)
+    if ext in _INFRA_EXTS or base in _INFRA_NAMES or base.startswith(("dockerfile.", "containerfile.")):
+        return "doc" if in_docs else "infra"     # an example under docs/ is a mention
     if ext in _DOC_EXTS:
         return "doc"
     if ext in _CONFIG_EXTS:
-        return "config"
+        return "infra" if not in_docs and any(seg in _INFRA_SEGMENTS for seg in segs[:-1]) else "config"
     return "data"
 # Catastrophic-backtracking detector for UNTRUSTED rule patterns (a hostile pack must not be able
 # to hang the scanner). Two exponential families, both = an UNBOUNDED quantifier [*+{] applied to a
@@ -363,6 +399,15 @@ class Finding:
     pack_id: str = ""     # which pack produced it (stamped after the scan)
     confidence: str = "high"  # "high" (parsed key/AST/dependency manifest) | "low" (bare
     #                           regex on a line that may be a comment/string/doc example)
+    # the use that the rule names: "signature" | "key-establishment" | "" (mixed or unknown). Read by
+    # risk.role_for; not an output field (the exposure block states the role) and not part of ==.
+    role: str = field(default="", compare=False)
+    # the inventory record of a parsed certificate (`certificate_record`), else None. Not part of ==.
+    certificate: dict | None = field(default=None, compare=False)
+    # the stable id of the finding (status.fingerprints), set by the scan of a tree. Not part of ==.
+    fingerprint: str = field(default="", compare=False)
+    # a crypto library that a lock file names and no manifest of its folder declares. Not part of ==.
+    transitive: bool = field(default=False, compare=False)
     # NB: ecosystem/pack_id/confidence participate in the auto-generated __eq__/__hash__.
     # Baseline identity intentionally uses policy.finding_key (category/detail/location), NOT
     # ==, so it is unaffected. Don't dedup findings with set()/== across packs without care.
@@ -590,25 +635,26 @@ def scope_digest(root: str, skip: frozenset[str] = frozenset()) -> tuple[int, st
 
 
 def _classify_public_key(pubkey) -> tuple[str, str] | None:
-    """Return (label, status) if quantum-vulnerable/weakened, else None (no class matches).
+    """Return (label, status) for a classical public key, else None (no class matches).
 
-    Undersized classical keys (RSA/DSA/DH < 2048, EC < 224-bit) are reported as 'weakened'
-    (classically broken), distinct from the 'vulnerable' (Shor-only) full-strength ones.
+    status is "vulnerable" or "undersized". Shor's algorithm breaks every RSA, DSA, DH and EC key,
+    so both are quantum-vulnerable findings. "undersized" (RSA/DSA/DH < 2048, EC < 224-bit) adds
+    that the key is classically weak as well: worse, never better. It is not the Grover category.
     None does not mean post-quantum: `_post_quantum_key_types` decides that.
     """
     from cryptography.hazmat.primitives.asymmetric import dh, dsa, ec, ed448, ed25519, rsa, x448, x25519
 
     if isinstance(pubkey, rsa.RSAPublicKey):
-        return (f"RSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"RSA-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     if isinstance(pubkey, ec.EllipticCurvePublicKey):
-        return (f"EC-{pubkey.curve.name}", "weakened" if pubkey.curve.key_size < 224 else "vulnerable")
+        return (f"EC-{pubkey.curve.name}", "undersized" if pubkey.curve.key_size < 224 else "vulnerable")
     if isinstance(pubkey, (ed25519.Ed25519PublicKey, ed448.Ed448PublicKey,
                            x25519.X25519PublicKey, x448.X448PublicKey)):
         return (type(pubkey).__name__.replace("PublicKey", ""), "vulnerable")
     if isinstance(pubkey, dsa.DSAPublicKey):
-        return (f"DSA-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"DSA-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     if isinstance(pubkey, dh.DHPublicKey):
-        return (f"DH-{pubkey.key_size}", "weakened" if pubkey.key_size < 2048 else "vulnerable")
+        return (f"DH-{pubkey.key_size}", "undersized" if pubkey.key_size < 2048 else "vulnerable")
     return None
 
 
@@ -621,6 +667,15 @@ def _post_quantum_key_types() -> tuple[type, ...]:
         return ()
     return (mldsa.MLDSA44PublicKey, mldsa.MLDSA65PublicKey, mldsa.MLDSA87PublicKey,
             mlkem.MLKEM768PublicKey, mlkem.MLKEM1024PublicKey)
+
+
+_PQ_STANDARD = {"ML-DSA": "FIPS 204", "ML-KEM": "FIPS 203"}
+
+
+def _post_quantum_label(pubkey) -> str:
+    """`MLDSA65PublicKey` -> `ML-DSA-65`, `MLKEM768PublicKey` -> `ML-KEM-768`."""
+    m = re.match(r"ML(DSA|KEM)(\d+)PublicKey$", type(pubkey).__name__)
+    return f"ML-{m.group(1)}-{m.group(2)}" if m else type(pubkey).__name__
 
 
 def _sig_alg_classical(cert) -> str:
@@ -636,7 +691,9 @@ def _sig_alg_classical(cert) -> str:
 
 
 def _cert_extra(cert) -> str:
-    """Suffix noting the cert's classical signature algorithm and harvest-now-decrypt-later expiry."""
+    """Suffix noting the cert's classical signature algorithm, and an expiry past the migration
+    deadline. A long-lived key is a forgery risk while it is trusted: not harvest-now-decrypt-later,
+    which is the attack on recorded encrypted data."""
     parts: list[str] = []
     sig = _sig_alg_classical(cert)
     if sig:
@@ -644,13 +701,61 @@ def _cert_extra(cert) -> str:
     try:
         na = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after  # 42+ vs older API
         if na.date() >= _PQ_HORIZON:
-            parts.append(f"valid past {_PQ_HORIZON.year} (harvest-now-decrypt-later)")
+            parts.append(f"valid past {_PQ_HORIZON.year}: still trusted after the migration deadline")
     except Exception:
         pass
     return ("; " + "; ".join(parts)) if parts else ""
 
 
+_MAX_DN = 1024
+
+
+def _utc_text(dt) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _key_label(pubkey) -> str:
+    cls = _classify_public_key(pubkey)
+    if cls is not None:
+        return cls[0]
+    if isinstance(pubkey, _post_quantum_key_types()):
+        return _post_quantum_label(pubkey)
+    return type(pubkey).__name__
+
+
+def certificate_record(cert) -> dict | None:
+    """The inventory record of one X.509 certificate, or None when a field does not read. The text
+    comes from the scanned tree: a writer cleans it (report._clean) before it prints it."""
+    try:
+        from cryptography.hazmat.primitives import hashes
+
+        before = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before
+        after = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after
+        oid = cert.signature_algorithm_oid
+        sig = oid._name if oid._name and oid._name != "Unknown OID" else oid.dotted_string
+        return {
+            "subject": cert.subject.rfc4514_string()[:_MAX_DN],
+            "issuer": cert.issuer.rfc4514_string()[:_MAX_DN],
+            "serial": format(cert.serial_number, "x"),
+            "not_before": _utc_text(before),
+            "not_after": _utc_text(after),
+            "key": _key_label(cert.public_key()),
+            "signature_algorithm": sig,
+            "self_signed": cert.subject == cert.issuer,
+            "sha256": "sha256:" + cert.fingerprint(hashes.SHA256()).hex(),
+        }
+    except Exception:
+        return None
+
+
 def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding | None:
+    found = _finding_for_key_only(pubkey, cert, kind, full, target)
+    if found is not None and cert is not None:
+        found = dataclasses.replace(found, certificate=certificate_record(cert))
+    return found
+
+
+def _finding_for_key_only(pubkey, cert, kind: str, full: str, target: str) -> Finding | None:
     extra = _cert_extra(cert) if cert is not None else ""
     cls = _classify_public_key(pubkey)
     if cls is None:
@@ -659,17 +764,19 @@ def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding
             return Finding(target, "quantum-vulnerable",
                            f"{kind} with PQ/unknown subject key but {extra.lstrip('; ')}", location=full)
         if isinstance(pubkey, _post_quantum_key_types()):
-            return None
+            # migration progress: counted in the inventory, the CBOM and the share; never blocks
+            label = _post_quantum_label(pubkey)
+            return Finding(target, "quantum-safe", f"{kind} {label} — post-quantum ({_PQ_STANDARD[label[:6]]}); "
+                           "migration-ready", location=full)
         # fail closed: a key that parses but that no class matches is not known to be post-quantum
         return Finding(target, "quantum-vulnerable",
                        f"{kind} of an unknown key type ({type(pubkey).__name__}) — inspect manually{extra}",
                        location=full, confidence="low")
     label, status = cls
-    if status == "vulnerable":
-        cat, note = "quantum-vulnerable", "Shor-breakable; migrate to ML-DSA / ML-KEM"
-    else:
-        cat, note = "quantum-weakened", "undersized/legacy key; strengthen and plan PQ"
-    return Finding(target, cat, f"{kind} {label} — {note}{extra}", location=full)
+    note = "Shor-breakable; migrate to ML-DSA / ML-KEM"
+    if status == "undersized":
+        note = "Shor-breakable, and undersized: classically weak now; replace it first, with ML-DSA / ML-KEM"
+    return Finding(target, "quantum-vulnerable", f"{kind} {label} — {note}{extra}", location=full)
 
 
 def _analyze_pkcs12(raw: bytes, full: str, have_crypto: bool, target: str) -> Finding | None:
@@ -685,7 +792,7 @@ def _analyze_pkcs12(raw: bytes, full: str, have_crypto: bool, target: str) -> Fi
                 return _finding_for_key(key.public_key(), None, "PKCS#12 private key", full, target)
         except Exception:
             pass  # encrypted (password-protected) or malformed
-    return Finding(target, "quantum-weakened",
+    return Finding(target, "quantum-vulnerable",
                    "PKCS#12 keystore — opaque/encrypted; classical key material likely, inspect manually",
                    location=full, confidence="low")
 
@@ -791,7 +898,7 @@ def _analyze_pkcs7(raw: bytes, full: str, have_crypto: bool, target: str) -> lis
                 return found
         except Exception:
             pass  # malformed, or a structure the loader does not take
-    return [Finding(target, "quantum-weakened",
+    return [Finding(target, "quantum-vulnerable",
                     "PKCS#7/CMS file — opaque; classical certificates likely, inspect with `openssl pkcs7`",
                     location=full, confidence="low")]
 
@@ -868,28 +975,9 @@ _B64_WRAP = re.compile(r"(?<=[A-Za-z0-9+/])\r?\n[ \t]*(?=[A-Za-z0-9+/]{4,}={0,2}
 _EMBEDDED_NOTE = " (embedded in a text file)"
 
 
-def _parses_as_key_material(pem: bytes) -> bool:
-    """True when the library reads the block as a certificate, a public key or a certificate request.
-    Such a block with no finding has a post-quantum key (an ML-DSA certificate, a pinned ML-DSA key):
-    that is not "unparsed" material. A key of an unknown class has a finding (`_finding_for_key`).
-    The caller has the [certs] extra."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import serialization
-
-    for loader in (x509.load_pem_x509_certificate, serialization.load_pem_public_key, x509.load_pem_x509_csr):
-        try:
-            loader(pem)
-            return True
-        except Exception:
-            continue
-    return False
-
-
 def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) -> Finding | None:
     found = _analyze_cert(pem, loc, have_crypto, target)
     private = b"PRIVATE KEY-----" in pem[:64]
-    if found is None and not private and have_crypto and _parses_as_key_material(pem):
-        return None
     if found is None or (private and found.confidence == "low"):
         # A PEM private-key block is CERTAIN key material even when its body does not parse (an
         # encrypted key, a key split over string literals). The use is certain and only the type is
@@ -898,7 +986,7 @@ def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) 
         return Finding(target, "quantum-vulnerable", detail + _EMBEDDED_NOTE, location=loc,
                        confidence="high" if private else "low")
     return Finding(target, found.category, found.detail + _EMBEDDED_NOTE, location=loc,
-                   confidence=found.confidence)
+                   confidence=found.confidence, certificate=found.certificate)
 
 
 def _pem_blocks(text: str) -> list[tuple[int, bytes]]:
@@ -937,12 +1025,7 @@ def scan_embedded_keys(roots: list[str], target: str = "certs") -> list[Finding]
     location is `path:line` of the block. A file that the certificate scan reads by its extension is
     left to that scan. Bounded: the usual pruning, depth and read cap, and
     `_MAX_EMBEDDED_KEYS_PER_FILE` blocks for each file."""
-    try:
-        import cryptography  # noqa: F401
-
-        have_crypto = True
-    except ImportError:
-        have_crypto = False
+    have_crypto = _have_crypto()
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
@@ -959,22 +1042,31 @@ def scan_embedded_keys(roots: list[str], target: str = "certs") -> list[Finding]
                     continue
                 if _is_rule_definition(fn, text):
                     continue
-                for pos, pem in _pem_blocks(text)[:_MAX_EMBEDDED_KEYS_PER_FILE]:
-                    line = text.count("\n", 0, pos) + 1
-                    found = _embedded_key_finding(pem, f"{full}:{line}", have_crypto, target)
-                    if found is not None:
-                        out.append(found)
+                out.extend(_embedded_findings(text, full, have_crypto, target))
     return out
+
+
+def _embedded_findings(text: str, full: str, have_crypto: bool, target: str) -> list[Finding]:
+    out: list[Finding] = []
+    for pos, pem in _pem_blocks(text)[:_MAX_EMBEDDED_KEYS_PER_FILE]:
+        line = text.count("\n", 0, pos) + 1
+        found = _embedded_key_finding(pem, f"{full}:{line}", have_crypto, target)
+        if found is not None:
+            out.append(found)
+    return out
+
+
+def _have_crypto() -> bool:
+    try:
+        import cryptography  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def scan_certificates(roots: list[str], target: str = "certs") -> list[Finding]:
     """Flag quantum-vulnerable certificates/keys (.pem/.crt/.key/...). Read-only, size-capped."""
-    try:
-        import cryptography  # noqa: F401
-
-        have_crypto = True
-    except ImportError:
-        have_crypto = False
+    have_crypto = _have_crypto()
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
@@ -994,24 +1086,48 @@ def scan_certificates(roots: list[str], target: str = "certs") -> list[Finding]:
                     raw = Path(full).read_bytes()
                 except OSError:
                     continue
-                if any(fnmatch.fnmatch(low, g) for g in _KEYSTORE_GLOBS):
-                    # JKS/BKS are vendor-specific binary formats — can't parse without keytool; flag as likely.
-                    finding: Finding | None = Finding(
-                        target, "quantum-weakened",
-                        "Java keystore (JKS/BKS) — classical key material likely; inspect with keytool",
-                        location=full, confidence="low")
-                elif any(fnmatch.fnmatch(low, g) for g in _PKCS12_GLOBS):
-                    finding = _analyze_pkcs12(raw, full, have_crypto, target)
-                elif any(fnmatch.fnmatch(low, g) for g in _PGP_GLOBS):
-                    finding = _analyze_pgp(raw, full, target)
-                elif any(fnmatch.fnmatch(low, g) for g in _PKCS7_GLOBS):
-                    out.extend(_analyze_pkcs7(raw, full, have_crypto, target))
-                    continue
-                else:
-                    finding = _analyze_cert(raw, full, have_crypto, target)
-                if finding is not None:
-                    out.append(finding)
+                out.extend(_cert_file_findings(raw, low, full, have_crypto, target))
     return out
+
+
+def _cert_file_findings(raw: bytes, low: str, full: str, have_crypto: bool, target: str) -> list[Finding]:
+    """The findings of one key or certificate file, by its lower-case name `low`."""
+    if any(fnmatch.fnmatch(low, g) for g in _KEYSTORE_GLOBS):
+        # JKS/BKS are vendor-specific binary formats — can't parse without keytool; flag as likely.
+        finding: Finding | None = Finding(
+            target, "quantum-vulnerable",
+            "Java keystore (JKS/BKS) — classical key material likely; inspect with keytool",
+            location=full, confidence="low")
+    elif any(fnmatch.fnmatch(low, g) for g in _PKCS12_GLOBS):
+        finding = _analyze_pkcs12(raw, full, have_crypto, target)
+    elif any(fnmatch.fnmatch(low, g) for g in _PGP_GLOBS):
+        finding = _analyze_pgp(raw, full, target)
+    elif any(fnmatch.fnmatch(low, g) for g in _PKCS7_GLOBS):
+        return _analyze_pkcs7(raw, full, have_crypto, target)
+    else:
+        finding = _analyze_cert(raw, full, have_crypto, target)
+    return [finding] if finding is not None else []
+
+
+def certificate_records_at(path: str) -> list[dict]:
+    """Every certificate record that a scan derives from the file at `path`: a certificate file, a
+    PKCS#7 or PKCS#12 bundle, or PEM blocks inside a text file. The own-report check uses it: a
+    record in a report is accepted only when the file gives the same record again."""
+    low = os.path.basename(path).lower()
+    have_crypto = _have_crypto()
+    if any(fnmatch.fnmatch(low, g) for g in _CERT_GLOBS):
+        try:
+            st = os.lstat(path)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_CERT_BYTES:
+                return []
+            raw = Path(path).read_bytes()
+        except OSError:
+            return []
+        found = _cert_file_findings(raw, low, path, have_crypto, "certs")
+    else:
+        text = _read_text_capped(path) if os.path.isfile(path) and not os.path.islink(path) else None
+        found = _embedded_findings(text, path, have_crypto, "certs") if text else []
+    return [f.certificate for f in found if f.certificate is not None]
 
 
 def scan_crypto(pack: Pack, roots: list[str], target: str = "codebase",
@@ -1147,7 +1263,7 @@ def _scan_crypto_py_spans(pack: Pack, roots: list[str], target: str = "codebase"
                         if key not in seen:  # already reported via an overlapping root
                             seen.add(key)
                             records.append((Finding(target, cat, detail, location=f"{full}:{lineno}",
-                                                    confidence=conf), start, end))
+                                                    confidence=conf, role=rule.role), start, end))
                     if per_line and not matched:
                         # no prefilter ran, so "matched only on over-long lines" must be established
                         matched = not any(len(ln) > _MAX_LINE and rx.search(ln) for ln in lines)
@@ -1156,8 +1272,8 @@ def _scan_crypto_py_spans(pack: Pack, roots: list[str], target: str = "codebase"
                         if key not in seen:
                             seen.add(key)
                             # over-long lines are minified/generated code: a mention, not a worklist item
-                            records.append((Finding(target, cat, detail, location=full, confidence="low"),
-                                            -1, -1))
+                            records.append((Finding(target, cat, detail, location=full, confidence="low",
+                                                    role=rule.role), -1, -1))
     return records
 
 
@@ -1243,11 +1359,13 @@ def _scan_crypto_native_spans(pack: Pack, roots: list[str],
     # roots is reported once; the native walk visits each root independently — dedup the same way.
     seen: set[tuple[str, str]] = set()
     spans: list[tuple[Finding, int, int]] = []
+    roles = {rule.id: rule.role for rule in pack.crypto_rules}
     for (rid, cat, detail, loc, start, end, conf) in records:
         if (rid, loc) in seen:
             continue
         seen.add((rid, loc))
-        spans.append((Finding(target, cat, detail, location=loc, confidence=conf), start, end))
+        spans.append((Finding(target, cat, detail, location=loc, confidence=conf, role=roles.get(rid, "")),
+                      start, end))
     # the parallel walk yields records in nondeterministic order; sort for a stable, reproducible scan
     spans.sort(key=lambda t: (t[0].location, t[0].category, t[0].detail, t[1], t[2]))
     return spans, unsupported
@@ -1285,14 +1403,22 @@ def resolve_cert_overlaps(crypto: list[Finding], certs: list[Finding]) -> list[F
 # regex packs that give cross-language reach.
 # Rules the AST scanner implements semantically — in --ast mode these are skipped by the regex
 # pass on *.py (and re-found by AST at high confidence). Everything else still runs via regex.
-AST_RULE_IDS = frozenset({"rsa", "ecc", "curve25519", "dsa", "diffie-hellman", "legacy-hash"})
-_AST_CURVE25519 = ("ed25519", "ed448", "x25519", "x448", "curve25519", "nacl.signing", "nacl.public")
+AST_RULE_IDS = frozenset({"rsa", "rsa-signature", "ecc", "ecdsa", "curve25519", "eddsa", "dsa", "diffie-hellman",
+                          "legacy-hash"})
+_AST_EDDSA = ("ed25519", "ed448", "nacl.signing")
+_AST_CURVE25519 = ("x25519", "x448", "curve25519", "nacl.public")
 
 
 def _ast_rule_for(fqn: str) -> str | None:
     f = fqn.lower()
+    if any(t in f for t in _AST_EDDSA):
+        return "eddsa"
     if any(t in f for t in _AST_CURVE25519):
         return "curve25519"
+    if "pkcs1_15" in f:
+        return "rsa-signature"
+    if "ecdsa" in f:
+        return "ecdsa"
     if "hashlib.md5" in f or "hashlib.sha1" in f:
         return "legacy-hash"
     if re.search(r"(^|\.)rsa(\.|$)", f) or "rsaprivatekey" in f or "rsapublickey" in f:
@@ -1321,7 +1447,7 @@ def _ast_dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
     return ".".join(parts)
 
 
-def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str]], full: str,
+def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str, str]], full: str,
                  target: str) -> list[Finding]:
     try:
         tree = ast.parse(text)
@@ -1367,16 +1493,16 @@ def _scan_py_ast(text: str, rule_meta: dict[str, tuple[str, str, str]], full: st
             seen.add((rid, lineno))
             if 0 < lineno <= len(lines) and _line_is_suppressed(lines[lineno - 1]):
                 continue  # honour inline # pq-allow / nopq on the call's own source line
-            name, advice, status = rule_meta[rid]
+            name, advice, status, role = rule_meta[rid]
             cat = _CRYPTO_STATUS_CAT.get(status, "quantum-weakened")
             detail = name + (f" — {advice}" if advice else "")
-            out.append(Finding(target, cat, detail, location=f"{full}:{lineno}", confidence="high"))
+            out.append(Finding(target, cat, detail, location=f"{full}:{lineno}", confidence="high", role=role))
     return out
 
 
 def scan_crypto_ast(pack: Pack, roots: list[str], target: str = "codebase") -> list[Finding]:
     """AST-based crypto detection for *.py files (opt-in --ast). Comment/string-immune, alias-aware."""
-    rule_meta = {r.id: (r.name, r.advice, r.status) for r in pack.crypto_rules}
+    rule_meta = {r.id: (r.name, r.advice, r.status, r.role) for r in pack.crypto_rules}
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
@@ -1588,6 +1714,23 @@ def _cargo_names(path: str) -> list[str]:
     return _capped(names)
 
 
+def _composer_names(path: str) -> list[str]:
+    """Package names of `require` and `require-dev` in a composer.json (PHP)."""
+    text = _read_text_capped(path)
+    try:
+        data = json.loads(text) if text is not None else None
+    except ValueError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    names: list[str] = []
+    for key in ("require", "require-dev"):
+        section = data.get(key)
+        if isinstance(section, dict):
+            names.extend(n for n in section if isinstance(n, str))
+    return _capped(names)
+
+
 def _gomod_names(path: str) -> list[str]:
     text = _read_text_capped(path)
     if text is None:
@@ -1629,6 +1772,69 @@ def _gemfile_names(path: str) -> list[str]:
     return _capped_finditer(_GEM, text, 1) if text is not None else []
 
 
+_LOCK_NAME = re.compile(r'name\s*=\s*"([^"]+)"')
+
+
+def _toml_lock_names(path: str) -> list[str]:
+    """The `name` of each `[[package]]` of poetry.lock, uv.lock and Cargo.lock. Line-oriented, as the
+    manifest readers: the 3.9 floor has no stdlib TOML."""
+    text = _read_text_capped(path)
+    if text is None:
+        return []
+    names: list[str] = []
+    in_package = False
+    for raw in text.splitlines():
+        s = raw.strip()
+        if s.startswith("["):
+            in_package = s == "[[package]]"
+            continue
+        m = _LOCK_NAME.fullmatch(s) if in_package else None
+        if m:
+            names.append(m.group(1))
+            in_package = False
+            if len(names) >= _MAX_MANIFEST_NAMES:
+                break
+    return names
+
+
+def _gosum_names(path: str) -> list[str]:
+    """The module path of each line of go.sum (each module once)."""
+    text = _read_text_capped(path)
+    names = dict.fromkeys(ln.split()[0] for ln in (text or "").splitlines() if ln.strip())
+    return list(names)[:_MAX_MANIFEST_NAMES]
+
+
+def _npm_lock_names(path: str) -> list[str]:
+    """package-lock.json: the keys of `packages` (`node_modules/a/node_modules/b` is b; versions 2
+    and 3) and the nested `dependencies` (version 1). A file that does not parse names nothing."""
+    text = _read_text_capped(path)
+    try:
+        data = json.loads(text) if text is not None else None
+    except (ValueError, RecursionError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    names: list[str] = []
+    packages = data.get("packages")
+    if isinstance(packages, dict):
+        names += [k.rsplit("node_modules/", 1)[1] for k in packages if "node_modules/" in k]
+    stack = [data.get("dependencies")]
+    while stack and len(names) < _MAX_MANIFEST_NAMES:
+        deps = stack.pop()
+        if isinstance(deps, dict):
+            for name, value in deps.items():
+                names.append(name)
+                if isinstance(value, dict):
+                    stack.append(value.get("dependencies"))
+    return list(dict.fromkeys(names))[:_MAX_MANIFEST_NAMES]
+
+
+# Lock files: they name every library that an install pulls in, the indirect ones too.
+_LOCK_FILES = {"package-lock.json": ("npm", _npm_lock_names), "poetry.lock": ("pypi", _toml_lock_names),
+               "uv.lock": ("pypi", _toml_lock_names), "cargo.lock": ("cargo", _toml_lock_names),
+               "go.sum": ("go", _gosum_names)}
+
+
 def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase") -> list[Finding]:
     """Flag declared dependencies known to provide quantum-vulnerable crypto (advisory inventory).
 
@@ -1639,7 +1845,12 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
     `crypto_dependencies`, so a migration plan can see *which libraries* bring classical crypto in,
     not just where it's called in source. The TOML/INI manifests are read with small line-oriented
     parsers (no stdlib TOML on the 3.9 floor), so exotic layouts may be missed: high precision,
-    best-effort recall. Lockfiles are deliberately not read — a manifest states intent.
+    best-effort recall.
+
+    Lock files (`package-lock.json`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`) name the
+    libraries that come in INDIRECTLY (`cryptography` through `paramiko`). A crypto library in a lock
+    file that no manifest of the same folder declares is a `transitive` finding: in the inventory and
+    the CBOM, not in the worklist of a migration plan.
     """
     if not pack.crypto_dependencies:
         return []
@@ -1649,6 +1860,8 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
         index[(d.ecosystem, normalize_name(d.name))] = d
     out: list[Finding] = []
     seen: set[tuple[str, str]] = set()
+    direct: set[tuple[str, str, str]] = set()                    # (folder, ecosystem, library)
+    locked: list[tuple[str, str, CryptoDependency, str, str]] = []  # (folder, eco, library, file, name)
     for root in roots:
         rp = Path(root)
         if not rp.is_dir():
@@ -1675,16 +1888,24 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     eco, names = "cargo", _cargo_names(full)
                 elif low == "go.mod":
                     eco, names = "go", _gomod_names(full)
+                elif low == "composer.json":
+                    eco, names = "composer", _composer_names(full)
                 elif low == "gemfile":
                     eco, names = "rubygems", _gemfile_names(full)
                 elif low == "pom.xml" or low.endswith((".gradle", ".gradle.kts")):
                     eco, names = "maven", _xml_or_gradle_names(full, low)
                 elif low.endswith((".csproj", ".props", ".targets")):
                     eco, names = "nuget", _xml_or_gradle_names(full, low)
+                elif low in _LOCK_FILES:
+                    eco, reader = _LOCK_FILES[low]
+                    names = reader(full)
                 else:
                     continue
+                is_lock = low in _LOCK_FILES
                 for name in names:
                     nn = normalize_name(name)
+                    if eco == "go":
+                        nn = re.sub(r"/v\d+$", "", nn)      # github.com/golang-jwt/jwt/v5 is jwt
                     dep = index.get((eco, nn)) or index.get(("", nn))
                     if dep is None:
                         continue
@@ -1692,6 +1913,10 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                     if key in seen:
                         continue
                     seen.add(key)
+                    if is_lock:
+                        locked.append((dirpath, eco, dep, full, fn))
+                        continue
+                    direct.add((dirpath, eco, dep.name))
                     algos = ", ".join(dep.algorithms) if dep.algorithms else "classical crypto"
                     note = f" — {dep.note}" if dep.note else ""
                     out.append(Finding(target, "quantum-dependency",
@@ -1699,4 +1924,11 @@ def scan_dependency_crypto(pack: Pack, roots: list[str], target: str = "codebase
                                        location=full, ecosystem=eco))
                     if len(out) >= _MAX_DEP_FINDINGS:
                         return out
+    for dirpath, eco, dep, full, fn in locked:
+        if (dirpath, eco, dep.name) in direct or len(out) >= _MAX_DEP_FINDINGS:
+            continue                     # declared: the manifest finding states it
+        algos = ", ".join(dep.algorithms) if dep.algorithms else "classical crypto"
+        out.append(Finding(target, "quantum-dependency",
+                           f"{dep.name} ({eco}) provides {algos} — transitive: in {fn}, not declared in a "
+                           "manifest of this folder", location=full, ecosystem=eco, transitive=True))
     return out

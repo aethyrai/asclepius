@@ -1,5 +1,6 @@
 // Scan result and attestation to a view model. Pure: no DOM, no window. Every value comes from a
 // field of a loaded file; nothing here invents a metric.
+import { findingStatus, profileEvents } from "./profile.js";
 
 // CWE tags asclepius assigns per category (see report.py _CWE).
 export const CWE = {
@@ -49,19 +50,66 @@ export function familyOf(name) {
   if (/DES|3DES|RC4|AES|SYMMETRIC|CHACHA|BLOWFISH/.test(n)) return "Symmetric";
   return name.split(/[\s/]/)[0];
 }
+// The kind of work that removes a finding (engine.fix_type; report.FIX_TYPE_LABELS has the same words).
+export const FIX_LABEL = { config: "change a setting", reissue: "re-issue a certificate or key", code: "change code", upgrade: "upgrade a library" };
 export const RISK = {
   "quantum-vulnerable": { key: "shor", label: "Shor-breakable" },
   "quantum-weakened": { key: "grover", label: "Grover-weakened" },
   "quantum-safe": { key: "safe", label: "Post-quantum" },
   "quantum-dependency": { key: "dep", label: "Dependency" },
 };
-export function targetFor(family, category) {
+var KEM = "ML-KEM (FIPS 203)", DSA = "ML-DSA (FIPS 204)";
+// The target follows the use that the scan reported (the role of each finding's exposure score):
+// a signature moves to ML-DSA, key establishment to ML-KEM. A mixed or unknown use names both.
+export function targetFor(family, category, roles, name) {
   if (category === "quantum-safe") return "— already post-quantum";
-  var m = {
-    RSA: "ML-KEM-1024 / ML-DSA-87", ECC: "ML-KEM-1024 / ML-DSA-87",
-    Symmetric: "AES-256-GCM", Hash: "SHA-384",
-  };
-  return m[family] || "ML-KEM / ML-DSA";
+  if (category === "quantum-weakened") {
+    if (/HMAC|UMAC/i.test(name || "")) return "HMAC-SHA-256 or stronger";
+    var m = { Symmetric: "AES-256-GCM", Hash: "SHA-384" };
+    if (m[family]) return m[family];
+    if (/\b(TLS|SSL)v?\d|TLS version|DTLSv/i.test(name || "")) return "TLS 1.3 (TLS 1.2 at the least)";
+    return "see the recommendation";
+  }
+  var r = roles || {};
+  if (r.signature && !r["key-establishment"] && !r.unknown) return DSA;
+  if (r["key-establishment"] && !r.signature && !r.unknown) return KEM;
+  return KEM + " for key exchange, " + DSA + " for signatures";
+}
+// The scanned folder: the path that the attestation states, else the folder that holds every finding.
+export function scanRoots(findings, attestation) {
+  var stated = attestation && attestation.subject && attestation.subject.path;
+  if (typeof stated === "string" && stated) return [stated];
+  var dirs = findings.map(function (f) { return String(f.location || "").split(":")[0].split("/").slice(0, -1); });
+  if (!dirs.length || dirs.some(function (d) { return d[0] !== ""; })) return [];   // relative or none: nothing to cut
+  var common = dirs[0];
+  dirs.forEach(function (d) {
+    var n = 0;
+    while (n < common.length && n < d.length && common[n] === d[n]) n++;
+    common = common.slice(0, n);
+  });
+  return common.length > 1 ? [common.join("/")] : [];
+}
+// A location relative to the scanned folder that contains it, so the table shows `java/Sign.java:1`
+// and not the long prefix of the scan root. A location outside every target stays as it is.
+export function relLocation(location, targets) {
+  var loc = String(location);
+  for (var i = 0; i < (targets || []).length; i++) {
+    var root = String(targets[i]).replace(/\/+$/, "");
+    if (root && loc.indexOf(root + "/") === 0) return loc.slice(root.length + 1);
+  }
+  return loc;
+}
+// The state of a finding in the status file (`status` of a finding): open, accepted, in progress, done.
+export const STATE_LABEL = { open: "open", accepted: "accepted", "in-progress": "in progress", done: "marked done, still found" };
+function statusOfFinding(s) {
+  if (!s || typeof s !== "object" || !STATE_LABEL[s.state]) return null;
+  return { state: s.state, owner: typeof s.owner === "string" ? s.owner : "", note: typeof s.note === "string" ? s.note : "" };
+}
+// "change code (2), change a setting (1)": the fix types of a count map, in the order of FIX_LABEL.
+export function fixTypeText(counts) {
+  var c = counts && typeof counts === "object" ? counts : {};
+  return Object.keys(FIX_LABEL).filter(function (k) { return typeof c[k] === "number" && c[k] > 0; })
+    .map(function (k) { return FIX_LABEL[k] + " (" + c[k] + ")"; }).join(", ");
 }
 export function moduleOf(location) {
   // The containing directory is the meaningful "module". Works for both relative sample paths
@@ -76,12 +124,16 @@ export function moduleOf(location) {
 // ---- migration relevance (mirrors engine.finding_relevance) ----
 // Live crypto in source/cert is actionable; the same term in a doc/test/lockfile/log is a mention.
 var _SRC = /\.(py|pyi|js|mjs|cjs|ts|tsx|jsx|go|rs|java|c|h|cc|cpp|hpp|cxx|rb|php|swift|cs|kt|kts|scala|sh|bash|zsh|sol|vue|svelte|m|mm|dart|ex|exs|erl|clj|adb|ads|pl|pm|lua|r|jl|hs|ml|fs|groovy|gradle)$/;
-var _CERT = /\.(pem|crt|cer|der|csr|key|p12|pfx|pkcs12|jks|keystore|bks|pub)$/;
+var _CERT = /\.(pem|crt|cer|der|csr|key|p12|pfx|pkcs12|jks|keystore|bks|pub|asc|gpg|pgp|p7s|p7m|p7b|p7c)$/;
 var _DOC = /\.(md|markdown|rst|txt|adoc|puml|html|htm|tex)$/;
 var _CFG = /\.(json|yaml|yml|toml|ini|cfg|conf|xml|lock|properties|env)$/;
 var _LOCK = /(^|\/)(cargo\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|go\.sum|gemfile\.lock|composer\.lock)$/;
+var _INFRA = /\.(tf|tfvars|tfstate|hcl|bicep|pp|sls|nomad|jsonnet|libsonnet)$/;
+var _INFRANAME = /^(dockerfile|containerfile|docker-compose\.ya?ml|compose\.ya?ml|kustomization\.ya?ml|chart\.yaml|values\.yaml)$|^(dockerfile|containerfile)\./;
+var _INFRASEG = /(^|\/)(k8s|kubernetes|helm|charts|manifests|deploy|deployment|deployments|ansible|playbooks|roles|terraform|cloudformation|cfn|infra|infrastructure|kustomize|overlays|argocd|flux|pulumi)\//;
+var _DOCSEG = /(^|\/)(docs|doc|documentation|examples|example|samples|sample)\//;
 var _TESTSEG = /(^|\/)(test|tests|__tests__|fixtures|testdata|e2e|bench|benches|benchmark|benchmarks|test-vectors|test_vectors|testvectors)(\/|$)/;
-export const ACTIONABLE = { source: 1, cert: 1, settings: 1 };  // settings = a parsed SSH/TLS directive
+export const ACTIONABLE = { source: 1, cert: 1, settings: 1, infra: 1 };  // settings = a parsed SSH/TLS directive
 
 export function classifyPath(location) {
   var p = String(location).split(":")[0].toLowerCase();
@@ -90,14 +142,17 @@ export function classifyPath(location) {
   if (_TESTSEG.test(p) || /^test[_-]/.test(base) || /_test\.|\.test\.|\.spec\./.test(base)) return "test";
   if (_CERT.test(base)) return "cert";
   if (_SRC.test(base)) return "source";
+  var inDocs = _DOCSEG.test(p);
+  if (_INFRA.test(base) || _INFRANAME.test(base)) return inDocs ? "doc" : "infra";
   if (_DOC.test(base)) return "doc";
-  if (_CFG.test(base)) return "config";
+  if (_CFG.test(base)) return !inDocs && _INFRASEG.test(p) ? "infra" : "config";
   return "data";
 }
 export function relevanceOf(f) {
   if (f.relevance) return f.relevance;
   var rel = classifyPath(f.location || "");
-  return rel !== "test" && /^(SSH|TLS): /.test(f.detail || "") ? "settings" : rel;
+  if (rel === "test" || !/^(SSH|TLS): /.test(f.detail || "")) return rel;
+  return _DOCSEG.test(String(f.location || "").split(":")[0].toLowerCase()) ? "doc" : "settings";
 }
 
 export function normalize(result, attestation, migration) {
@@ -106,6 +161,7 @@ export function normalize(result, attestation, migration) {
     return f !== null && typeof f === "object" && typeof f.category === "string";
   });
   var groups = {}; // key -> asset
+  var targets = scanRoots(findings, attestation);
   findings.forEach(function (f) {
     var cat = f.category;
     var isDep = cat === "quantum-dependency";
@@ -116,7 +172,7 @@ export function normalize(result, attestation, migration) {
       groups[key] = {
         id: key.replace(/[^a-z0-9]+/gi, "-").toLowerCase(),
         name: name, family: fam, category: cat, risk: RISK[cat] || RISK["quantum-weakened"],
-        target: targetFor(fam, cat), ecosystem: f.ecosystem || "",
+        target: "", roles: {}, ecosystem: f.ecosystem || "", fixTypes: {},
         sampleDetail: f.detail, confidence: "high", occurrences: [], modules: {},
         exposureYears: null, exposureRole: "unknown",
       };
@@ -129,13 +185,21 @@ export function normalize(result, attestation, migration) {
     }
     var mod = moduleOf(f.location);
     var rel = relevanceOf(f);
+    g.roles[f.exposure && f.exposure.role ? String(f.exposure.role) : "unknown"] = true;
     g.occurrences.push({
-      location: f.location, module: mod, confidence: f.confidence || "high", relevance: rel,
+      location: f.location, display: relLocation(f.location, targets), module: mod, confidence: f.confidence || "high", relevance: rel,
       severity: f.severity || null, ecosystem: f.ecosystem || null, packId: f.pack_id || null,
       baselineStatus: f.baseline_status || null, target: f.target || null,
       exposureYears: f.exposure && typeof f.exposure.exposure_years === "number" ? f.exposure.exposure_years : null,
       exposureRole: f.exposure ? String(f.exposure.role || "") : null,
+      fixType: FIX_LABEL[f.fix_type] ? f.fix_type : null,
+      certificate: f.certificate && typeof f.certificate === "object" ? f.certificate : null,
+      profileStatus: findingStatus(f),
+      fingerprint: typeof f.fingerprint === "string" ? f.fingerprint : null,
+      transitive: f.transitive === true,
+      status: statusOfFinding(f.status),
     });
+    if (FIX_LABEL[f.fix_type]) g.fixTypes[f.fix_type] = (g.fixTypes[f.fix_type] || 0) + 1;
     g.modules[mod] = true;
     if (f.confidence === "low") g.confidence = "low";
   });
@@ -143,6 +207,7 @@ export function normalize(result, attestation, migration) {
   var assets = Object.keys(groups).map(function (k) {
     var g = groups[k];
     g.count = g.occurrences.length;
+    g.target = targetFor(g.family, g.category, g.roles, g.name);
     g.acount = g.occurrences.filter(function (o) { return ACTIONABLE[o.relevance]; }).length;
     // actionable (source/cert) occurrences first so the table shows a live file:line by default
     g.occurrences.sort(function (a, b) { return (ACTIONABLE[a.relevance] ? 0 : 1) - (ACTIONABLE[b.relevance] ? 0 : 1); });
@@ -176,11 +241,15 @@ export function normalize(result, attestation, migration) {
       version: (result && result.version) || "",
       pack: (result && result.pack) || "",
       targets: (result && result.targets_scanned) || [],
+      roots: targets,
       clean: result ? !!result.clean : true,
       indicators: result ? result.indicators_found : 0,
     },
     attestation: attestation || null,
     result: result || null,
+    // the report-only profile block: the attestation's (signed) wins over the scan result's
+    profile: (attestation && attestation.profile) || (result && result.profile) || null,
+    tracking: result && result.tracking && typeof result.tracking === "object" ? result.tracking : null,
     migration: migration || null,
     cross: null,
     coverage: cov.block, coverageSource: cov.source, scopeStated: cov.block !== null,
@@ -240,6 +309,21 @@ export function coverageLimits(c) {
 
 // The word of the page. Only the attestation can say "ready". A blocker is "not certified", never clean.
 export function statusOf(m) {
+  var st = statusWord(m);
+  st.reasons = st.word === "not-ready" ? reasonsOf(m) : [];
+  return st;
+}
+// Why the page says "not quantum-ready": the Shor-breakable findings, as the source of the word states them.
+function reasonsOf(m) {
+  var a = m.attestation;
+  if (a) {
+    var n = num(a.summary && a.summary.quantum_vulnerable);
+    return [{ key: "shor", label: "Shor-breakable findings, as the attestation states", count: n, findings: n }];
+  }
+  var findings = m.vuln.reduce(function (t, x) { return t + x.count; }, 0);
+  return [{ key: "shor", label: "Shor-breakable primitives", count: m.counts.shor, findings: findings }];
+}
+function statusWord(m) {
   var blockers = coverageBlockers(m.coverage), a = m.attestation;
   if (a) {
     // the attestation only: results.json can be of another scan
@@ -278,3 +362,92 @@ export function reconstructResult(model) {
   });
   return { tool: model.meta.tool, version: model.meta.version, pack: model.meta.pack, targets_scanned: model.meta.targets, findings: fs, clean: model.meta.clean, indicators_found: model.meta.indicators };
 }
+
+// ---- the planning views: Certificates, Deadlines, Changes ----
+function str(v) { return typeof v === "string" && v ? v : "not stated"; }
+function year(v) { return typeof v === "string" && /^[0-9]{4}-/.test(v) ? parseInt(v.slice(0, 4), 10) : null; }
+function horizons(m) {
+  var ri = m.result && m.result.risk_inputs, h = ri && ri.horizon;
+  if (!h || typeof h !== "object" || !Number.isInteger(h.key_establishment) || !Number.isInteger(h.signature)) return null;
+  return { kex: h.key_establishment, sig: h.signature, now: Number.isInteger(ri.scan_year) ? ri.scan_year : null,
+    source: typeof ri.horizon_source === "string" ? ri.horizon_source : "" };
+}
+
+// One row for each certificate (by fingerprint), from the `certificate` record of its findings. A
+// classical certificate first, then the one that stays valid longest: it is trusted past the deadline.
+export function certInventory(m) {
+  var by = {}, out = [], h = horizons(m);
+  m.assets.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      var c = o.certificate;
+      if (!c) return;
+      var key = str(c.sha256) + "|" + (typeof c.sha256 === "string" ? "" : o.location);
+      if (!by[key]) {
+        var y = year(c.not_after);
+        by[key] = {
+          sha256: str(c.sha256), subject: str(c.subject), issuer: str(c.issuer), selfSigned: c.self_signed === true,
+          key: str(c.key), signatureAlgorithm: str(c.signature_algorithm), notBefore: str(c.not_before),
+          notAfter: str(c.not_after), serial: str(c.serial), expiresYear: y, category: a.category, risk: a.risk,
+          classical: a.category !== "quantum-safe", assetId: a.id, locations: [],
+          pastDeadline: !!(h && y !== null && a.category !== "quantum-safe" && y >= h.sig),
+        };
+        out.push(by[key]);
+      }
+      by[key].locations.push({ location: o.location, display: o.display });
+    });
+  });
+  return out.sort(function (a, b) {
+    if (a.classical !== b.classical) return a.classical ? -1 : 1;
+    if (a.notAfter !== b.notAfter) return a.notAfter < b.notAfter ? 1 : -1;
+    return a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0;
+  });
+}
+
+// The years that matter for the plan: the scan year, the two deadlines of the exposure score (a
+// finding of unknown role has the key-establishment deadline, as in risk.py), and the expiry of each
+// classical certificate. From `risk_inputs` only: no stated inputs, no year.
+export function deadlineTimeline(m) {
+  var h = horizons(m);
+  if (!h) return { stated: false, events: [] };
+  var n = { "key-establishment": 0, signature: 0, unknown: 0 };
+  m.vuln.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      if (!ACTIONABLE[o.relevance]) return;
+      var role = o.exposureRole === "signature" || o.exposureRole === "key-establishment" ? o.exposureRole : "unknown";
+      n[role]++;
+    });
+  });
+  var events = [];
+  if (h.now !== null) events.push({ year: h.now, kind: "now", order: 0 });
+  events.push({ year: h.kex, kind: "deadline", role: "key-establishment", findings: n["key-establishment"] + n.unknown, unknown: n.unknown, order: 1 });
+  events.push({ year: h.sig, kind: "deadline", role: "signature", findings: n.signature, unknown: 0, order: 1 });
+  var byYear = {};
+  certInventory(m).forEach(function (c) {
+    if (!c.classical || c.expiresYear === null) return;
+    if (!byYear[c.expiresYear]) {
+      byYear[c.expiresYear] = { year: c.expiresYear, kind: "expiry", certs: [], afterSignatureDeadline: c.expiresYear >= h.sig, order: 2 };
+      events.push(byYear[c.expiresYear]);
+    }
+    byYear[c.expiresYear].certs.push(c);
+  });
+  profileEvents(m.profile).forEach(function (e) { events.push(e); });   // a profile's own dates, when one is loaded
+  events.sort(function (a, b) { return a.year - b.year || a.order - b.order; });
+  return { stated: true, scanYear: h.now, source: h.source, events: events };
+}
+
+// New, unchanged and fixed against the baseline of the scan (`gating.baseline`), and each new finding.
+export function baselineChanges(m) {
+  var g = m.result && m.result.gating && m.result.gating.baseline;
+  if (!g || typeof g !== "object") return { stated: false, items: [] };
+  var count = function (v) { return Number.isInteger(v) && v >= 0 ? v : 0; };
+  var items = [];
+  m.assets.forEach(function (a) {
+    a.occurrences.forEach(function (o) {
+      if (o.baselineStatus === "new") items.push({ name: a.name, category: a.category, risk: a.risk, assetId: a.id, location: o.location, display: o.display });
+    });
+  });
+  items.sort(function (a, b) { return a.location < b.location ? -1 : a.location > b.location ? 1 : 0; });
+  return { stated: true, path: str(g.path), counts: { new: count(g.new), unchanged: count(g.unchanged), fixed: count(g.fixed) }, items: items };
+}
+// The signature deadline that `risk_inputs` states, or null.
+export function signatureDeadline(m) { var h = horizons(m); return h ? h.sig : null; }

@@ -15,7 +15,16 @@ Run one command and a dashboard opens in your browser. It has four views:
    `file:line` where each occurs.
 3. **Migration** — the inventory by transition state (Shor-breakable, Grover-weakened, post-quantum,
    dependencies), with the post-quantum target for each, filtered by module.
-4. **Evidence** — the attestation as the file states it, the signing module that it names, the
+4. **Certificates** — one card for each certificate that the scan parsed (its `certificate` record):
+   subject, issuer, key, signature algorithm, validity, serial and fingerprint. A classical
+   certificate that stays valid after the signature deadline is marked.
+5. **Deadlines** — by year: the scan year, the key-establishment and signature deadlines of the
+   exposure score with the findings for each, and the expiry of each classical certificate.
+6. **Changes** — new, unchanged and fixed findings against a baseline file
+   (`asc dashboard . --baseline asclepius-baseline.json`), with each new finding, and the states of
+   the status file (`asc dashboard . --status asclepius-status.yml`). The detail panel shows the
+   state, owner, note and fingerprint of each location.
+7. **Evidence** — the attestation as the file states it, the signing module that it names, the
    integrity check, and the disclosed scope: which directories were skipped, how deep the scan
    looked, and what it does not cover. The module block is the signer's own statement. The page
    compares it with the list of builds that this asclepius accepts (`signer-builds.js`, generated

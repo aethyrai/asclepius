@@ -32,16 +32,16 @@ def _rules_on(tmp_path, name: str, text: str) -> dict[str, str]:
 
 # --- 1: constant names with underscores ----------------------------------------------------------
 @pytest.mark.parametrize(("line", "rule"), [
-    ("let kp = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;", "ecc"),
-    ("let alg = &signature::ECDSA_P256_SHA256_ASN1_SIGNING;", "ecc"),
+    ("let kp = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;", "ecdsa"),
+    ("let alg = &signature::ECDSA_P256_SHA256_ASN1_SIGNING;", "ecdsa"),
     ("let k = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng)?;", "ecc"),
-    ("params.alg = &rcgen::PKCS_RSA_SHA256;", "rsa"),
-    ("let v = &signature::RSA_PKCS1_2048_8192_SHA256;", "rsa"),
-    ("let s = &signature::RSA_PSS_SHA512;", "rsa"),
+    ("params.alg = &rcgen::PKCS_RSA_SHA256;", "rsa-signature"),
+    ("let v = &signature::RSA_PKCS1_2048_8192_SHA256;", "rsa-signature"),
+    ("let s = &signature::RSA_PSS_SHA512;", "rsa-signature"),
     # a suffix after SHA<n>: `_` is a word character, so a plain word boundary does not end the name
-    ("let v = &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY;", "rsa"),        # ring
-    ("let a = webpki::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS;", "rsa"),                # rustls-webpki
-    ("let a = webpki::RSA_PSS_2048_8192_SHA256_LEGACY_KEY;", "rsa"),                     # rustls-webpki
+    ("let v = &signature::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY;", "rsa-signature"),        # ring
+    ("let a = webpki::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS;", "rsa-signature"),                # rustls-webpki
+    ("let a = webpki::RSA_PSS_2048_8192_SHA256_LEGACY_KEY;", "rsa-signature"),                     # rustls-webpki
 ])
 def test_a_constant_name_with_underscores_is_found(tmp_path, line, rule):
     found = _rules_on(tmp_path, "keys.rs", line + "\n")
@@ -175,7 +175,7 @@ def test_a_low_confidence_finding_is_a_mention_not_a_plan_item():
     fams, _ = migrate._group([live, comment])
     assert [loc for loc, _ in fams[0]["locations"]] == ["src/a.py:9"]
     data = migrate.plan_data(".", "0.2.0", [live, comment])
-    assert data["counts"] == {"actionable": 1, "families": 1, "mentions": 1}
+    assert data["counts"] == {"actionable": 1, "families": 1, "mentions": 1, "fix_types": {"code": 1}}
 
 
 # --- 3: a parsed key of a class that the classifier does not know is not "post-quantum" ----------
@@ -202,7 +202,7 @@ def _dh_public_pem(bits: int) -> str:
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
-@pytest.mark.parametrize(("bits", "category"), [(512, "quantum-weakened"), (2048, "quantum-vulnerable")])
+@pytest.mark.parametrize(("bits", "category"), [(512, "quantum-vulnerable"), (2048, "quantum-vulnerable")])
 def test_a_diffie_hellman_public_key_file_is_a_finding(tmp_path, bits, category):
     """Before the fix a DH public key gave no finding: 'parses, but no class' counted as post-quantum."""
     (tmp_path / "dh.pem").write_text(_dh_public_pem(bits))
@@ -216,7 +216,7 @@ def test_a_diffie_hellman_public_key_in_source_is_a_finding(tmp_path):
     (tmp_path / "kex.py").write_text(f'DH_PUB = """{pem}"""\n')
     found = [f for f in cli._pq_findings(PACK, str(tmp_path)) if "embedded in a text file" in f.detail]
     assert len(found) == 1, [f.detail for f in cli._pq_findings(PACK, str(tmp_path))]
-    assert "DH-512" in found[0].detail and found[0].category == "quantum-weakened", found[0]
+    assert "DH-512" in found[0].detail and found[0].category == "quantum-vulnerable", found[0]
 
 
 def test_a_parsed_key_of_an_unknown_class_keeps_a_low_finding(tmp_path, monkeypatch):

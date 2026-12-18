@@ -136,7 +136,7 @@ def test_cap_prefers_code_over_docstrings(tmp_path, pure_python):
     doc = "\n".join(['"""Bundles are signed with Ed25519.'] + ["Ed25519 detail line."] * 6 + ['"""'])
     code = "\n".join(f"sig{i} = ed25519.sign(payload{i})" for i in range(3))
     (tmp_path / "bundles.py").write_text(doc + "\n" + code + "\n")
-    found = [f for f in engine.scan_crypto(PQ, [str(tmp_path)]) if f.detail.startswith("Curve25519")]
+    found = [f for f in engine.scan_crypto(PQ, [str(tmp_path)]) if f.detail.startswith("Ed25519 / Ed448")]
     assert len(found) == engine._MAX_CRYPTO_HITS_PER_RULE_FILE
     high = [f for f in found if f.confidence == "high"]
     assert [int(f.location.rsplit(":", 1)[1]) for f in high] == [9, 10, 11]   # all 3 real calls kept
@@ -190,7 +190,7 @@ def test_native_spans_are_char_offsets(tmp_path):
     spans, _ = engine._scan_crypto_native_spans(PQ, [str(tmp_path)])
     line = (tmp_path / "a.ts").read_text().rstrip("\n")
     for f, start, end in spans:
-        if f.detail.startswith("Curve25519"):
+        if f.detail.startswith("Ed25519 / Ed448"):
             assert line[start:end].lower() == "ed25519"
 
 
@@ -202,7 +202,7 @@ def test_native_spans_are_char_offsets(tmp_path):
     ("rsa.ts", "const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })\n", "RSA"),
     ("dec.ts", "const out = crypto.privateDecrypt(key, buf)\n", "RSA"),
     ("ec.ts", 'generateKeyPair("ec", { namedCurve: "P-256" }, cb)\n', "Elliptic-curve"),
-    ("nostr.py", "def schnorr_sign(message: bytes, private_key: str) -> bytes:\n", "Elliptic-curve"),
+    ("nostr.py", "def schnorr_sign(message: bytes, private_key: str) -> bytes:\n", "ECDSA"),
     ("setup-pki.sh", 'vault write pki/roles/x key_type="ec" key_bits=256\n', "Elliptic-curve"),
     ("pki.tf", 'key_type = "rsa"\n', "RSA"),
     ("dhparam.pem", "-----BEGIN DH PARAMETERS-----\nMIIBCAKCAQEA\n-----END DH PARAMETERS-----\n", "Diffie-Hellman"),

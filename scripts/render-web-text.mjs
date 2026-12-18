@@ -63,7 +63,8 @@ async function load(hash) {
 
 const out = [];
 const app = (env) => env.document.getElementById("app");
-const VIEWS = opts.views ? opts.views.split(",") : ["overview", "exposure", "migration", "evidence"];
+const VIEWS = opts.views ? opts.views.split(",")
+  : ["overview", "exposure", "migration", "certificates", "deadlines", "changes", "evidence"];
 for (const view of VIEWS) {
   const env = await load(view);
   const lines = textLines(app(env));

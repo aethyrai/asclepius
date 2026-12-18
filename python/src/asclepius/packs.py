@@ -62,6 +62,9 @@ class CryptoRule:
     status: str = "vulnerable"  # 'vulnerable' (Shor) | 'weakened' (Grover/legacy)
     advice: str = ""
     file_globs: tuple[str, ...] = ()
+    # "signature" | "key-establishment" when each pattern names that use; "" when the rule mixes the
+    # two (risk.role_for then takes the worse case, key establishment)
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,9 @@ class Pack:
     # family ("ssh" | "tls" | "tls_protocols") -> status -> fnmatch patterns of algorithm names in
     # settings files. Read by configscan.py: WHICH names are vulnerable is data, the parsing is code.
     config_algorithms: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
+
+
+RULE_ROLES = ("signature", "key-establishment")
 
 
 class PackError(ValueError):
@@ -245,6 +251,8 @@ def _crypto_indicator_errors(i: int, it: Any) -> list[str]:
         errs.append(f"crypto_indicators[{i}] 'advice' must be a string")
     if "file_globs" in it and not _is_str_list(it["file_globs"]):
         errs.append(f"crypto_indicators[{i}] 'file_globs' must be a list of strings")
+    if "role" in it and it["role"] not in RULE_ROLES:
+        errs.append(f"crypto_indicators[{i}] role must be signature|key-establishment")
     return errs
 
 
@@ -356,6 +364,7 @@ def from_dict(data: dict[str, Any]) -> Pack:
             status=it.get("status", "vulnerable"),
             advice=it.get("advice", ""),
             file_globs=tuple(it.get("file_globs") or ()),
+            role=it.get("role", ""),
         )
         for it in (data.get("crypto_indicators") or [])
     ]
