@@ -21,8 +21,8 @@ from pathlib import Path
 
 from asclepius import frameworks
 from asclepius import mitigation as mit
-from asclepius.engine import ACTIONABLE_RELEVANCE, Finding, finding_relevance
-from asclepius.report import _clean
+from asclepius.engine import ACTIONABLE_RELEVANCE, FIX_TYPES, Finding, finding_relevance, fix_type
+from asclepius.report import FIX_TYPE_LABELS, _clean
 from asclepius.risk import Exposure, Scorer, sort_key, summary_from_inputs
 
 # vulnerable/weakened are migratable here; safe/dependency are handled separately.
@@ -53,7 +53,10 @@ def _group(findings: list[Finding], scorer: Scorer | None = None) -> tuple[list[
         g = groups.get(m.family)
         if g is None:
             g = groups[m.family] = {"family": m.family, "mit": m, "exposure": Exposure("unknown", None),
-                                    "sev": _SEV_ORDER[f.category], "locations": [], "languages": []}
+                                    "sev": _SEV_ORDER[f.category], "locations": [], "languages": [],
+                                    "fix_types": {}}
+        kind = fix_type(f) or "code"
+        g["fix_types"][kind] = g["fix_types"].get(kind, 0) + 1
         e = scorer.exposure(f)
         if sort_key(f, e)[:3] < sort_key(f, g["exposure"])[:3]:
             g["exposure"] = e            # a family is as urgent as its most exposed location
@@ -136,7 +139,8 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
         "risk_inputs": scorer.inputs(),
         "mentions": mentions,
         "primitives": [{"family": g["family"], "exposure": g["exposure"].as_dict(),
-                        "locations": [_clean(loc) for loc, _lang in g["locations"]]} for g in fams],
+                        "locations": [_clean(loc) for loc, _lang in g["locations"]],
+                        "fix_types": _ordered(g["fix_types"])} for g in fams],
         "dependencies": _pairs(deps),
         "tls_settings": _pairs(tls),
         "inventory": None if inventory is None else {**inventory, "scans": list(inventory["scans"]),
@@ -144,11 +148,16 @@ def plan_data(path: str, version: str, findings: list[Finding], scorer: Scorer |
     })
 
 
+def _ordered(counts: dict[str, int]) -> dict[str, int]:
+    return {k: counts[k] for k in FIX_TYPES if counts.get(k)}
+
+
 def core_of(data: dict) -> dict:
     """The part of a plan that the scan supplies. `complete(core_of(d)) == d` for a plan of the tool."""
     core = {k: data[k] for k in _CORE_KEYS}
     core["mentions"] = data["counts"]["mentions"]
-    core["primitives"] = [{k: p[k] for k in ("family", "exposure", "locations")} for p in data["primitives"]]
+    core["primitives"] = [{k: p[k] for k in ("family", "exposure", "locations", "fix_types")}
+                          for p in data["primitives"]]
     return core
 
 
@@ -164,7 +173,8 @@ def complete(core: dict) -> dict:
             lib = mit.library_for(lang)
             libraries.append({"language": lang, "name": lib.name, "install": lib.install, "manifest": lib.manifest})
         primitives.append({
-            "family": p["family"], "exposure": p["exposure"], "locations": p["locations"], "languages": languages,
+            "family": p["family"], "exposure": p["exposure"], "locations": p["locations"],
+            "fix_types": p["fix_types"], "languages": languages,
             "target": [{"kind": u.kind, "classical": u.classical, "pq_target": u.pq_target,
                         "hybrid": u.hybrid, "strong_target": u.strong_target} for u in m.usages],
             "recommendation": {"summary": m.summary, "extra": m.extra, "transition": m.transition,
@@ -183,7 +193,8 @@ def complete(core: dict) -> dict:
         "framework": core["framework"], "risk_inputs": core["risk_inputs"],
         "exposure_summary": summary_from_inputs(core["risk_inputs"]),
         "counts": {"actionable": sum(len(p["locations"]) for p in primitives), "families": len(primitives),
-                   "mentions": core["mentions"]},
+                   "mentions": core["mentions"],
+                   "fix_types": _ordered({k: sum(p["fix_types"].get(k, 0) for p in primitives) for k in FIX_TYPES})},
         "languages": languages, "primitives": primitives, "dependencies": core["dependencies"],
         "tls_settings": core["tls_settings"], "inventory": core["inventory"], "samples": samples,
     }
@@ -298,6 +309,12 @@ def _render_plain(d: dict) -> str:
             out.append(f"| {p['family']} | {u['kind']} | {u['classical']} | {u['pq_target']} | "
                        f"{u['hybrid'] or '—'} | {u['strong_target']} | {len(p['locations'])} |")
 
+    out.append("\n## Work by kind of change\n")
+    out.append("| Kind of change | Locations |")
+    out.append("|---|---|")
+    for kind, n in d["counts"]["fix_types"].items():
+        out.append(f"| {FIX_TYPE_LABELS[kind]} | {n} |")
+
     out.append("\n## Migration order\n")
     for i, p in enumerate(prims, 1):
         rec = p["recommendation"]
@@ -305,6 +322,8 @@ def _render_plain(d: dict) -> str:
         out.append(f"### {i}. {p['family']} — {len(p['locations'])} location(s)"
                    + (f" — {label}" if label else "") + "\n")
         out.append(rec["summary"])
+        out.append("\nKind of change: " + ", ".join(f"{FIX_TYPE_LABELS[k].lower()} ({n})"
+                                                  for k, n in p["fix_types"].items()))
         if rec["extra"]:
             out.append(f"> {rec['extra']}")
         if rec["transition"]:

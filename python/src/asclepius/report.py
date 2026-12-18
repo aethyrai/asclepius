@@ -12,7 +12,7 @@ from typing import Any
 
 from asclepius import __version__
 from asclepius import risk as _risk
-from asclepius.engine import SETTINGS_PREFIXES, Finding, finding_relevance
+from asclepius.engine import SETTINGS_PREFIXES, Finding, finding_relevance, fix_type
 from asclepius.packs import Pack
 from asclepius.risk import Scorer, sort_key
 
@@ -39,6 +39,10 @@ _CTRL = re.compile(
 
 def _clean(text: str) -> str:
     return _CTRL.sub("?", text)
+
+
+FIX_TYPE_LABELS = {"config": "Change a setting", "reissue": "Re-issue a certificate or key",
+                   "code": "Change code", "upgrade": "Upgrade a library"}
 
 
 def cleaned_record(rec: dict) -> dict:
@@ -120,6 +124,8 @@ def build_result(
             d["certificate"] = cleaned_record(f.certificate)
         if f.category.startswith("quantum"):  # migration relevance: actionable source/cert vs mention
             d["relevance"] = finding_relevance(f.location, f.detail)
+        if fix_type(f) is not None:      # the kind of work that removes the finding
+            d["fix_type"] = fix_type(f)
         if in_baseline_mode:
             d["baseline_status"] = "new" if id(f) in new_ids else "unchanged"
         if risk is not None:            # exposure score: sorts, never gates (see risk.py)
@@ -180,6 +186,8 @@ def format_sarif(pack: Pack, findings: list[Finding], gating: dict | None = None
             props["ecosystem"] = f.ecosystem
         if f.confidence != "high":
             props["confidence"] = f.confidence
+        if fix_type(f) is not None:
+            props["fix_type"] = fix_type(f)
         if risk is not None:
             e = risk.exposure(f)
             props["exposure_role"] = e.role

@@ -155,6 +155,26 @@ _DOC_SEGMENTS = frozenset(("docs", "doc", "documentation", "examples", "example"
 SETTINGS_PREFIXES = ("SSH: ", "TLS: ")
 
 
+# The kind of work that removes a finding. From what the scan saw, never from a guess at the code.
+FIX_TYPES = ("config", "reissue", "code", "upgrade")
+
+
+def fix_type(f: Finding) -> str | None:
+    """"upgrade" a library, "reissue" a certificate or key, change a setting ("config": a settings
+    directive, infrastructure as code, a config file) or change "code". None for a finding that
+    needs no fix (quantum-safe)."""
+    if f.category == "quantum-dependency":
+        return "upgrade"
+    if f.category not in ("quantum-vulnerable", "quantum-weakened"):
+        return None
+    if f.target == "certs":
+        return "reissue"
+    rel = finding_relevance(f.location, f.detail)
+    if rel in ("settings", "infra", "config"):
+        return "config"
+    return "reissue" if rel == "cert" else "code"
+
+
 def finding_relevance(location: str, detail: str = "") -> str:
     """Classify a finding's file for migration relevance:
     'source' | 'cert' | 'settings' | 'infra' (actionable) · 'test' | 'doc' | 'config' | 'data' (mentions).

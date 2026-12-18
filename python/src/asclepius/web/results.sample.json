@@ -17,6 +17,7 @@
       "pack_id": "pq-readiness",
       "confidence": "low",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -30,6 +31,7 @@
       "location": "tls-ingress/terminator.py:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11
@@ -43,6 +45,7 @@
       "location": "firmware-signing/ota.py:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -56,6 +59,7 @@
       "location": "device-identity/attest.go:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -69,6 +73,7 @@
       "location": "device-identity/attest.go:4",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "signature",
         "exposure_years": 10
@@ -135,6 +140,7 @@
       "pack_id": "pq-readiness",
       "confidence": "low",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -148,6 +154,7 @@
       "location": "legacy-vpn/tunnel.c:2",
       "pack_id": "pq-readiness",
       "relevance": "source",
+      "fix_type": "code",
       "exposure": {
         "role": "unknown",
         "exposure_years": null
@@ -162,6 +169,7 @@
       "ecosystem": "pypi",
       "pack_id": "pq-readiness",
       "relevance": "doc",
+      "fix_type": "upgrade",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11
@@ -176,6 +184,7 @@
       "ecosystem": "pypi",
       "pack_id": "pq-readiness",
       "relevance": "doc",
+      "fix_type": "upgrade",
       "exposure": {
         "role": "key-establishment",
         "exposure_years": 11

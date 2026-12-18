@@ -37,7 +37,8 @@ def test_markdown_is_rendered_from_the_data(tree, tmp_path, framework):
     assert migrate.render_markdown(data) == (tmp_path / "out" / "MIGRATION_PLAN.md").read_text()
     assert data["type"] == "pq-migration-plan" and data["framework"] == framework
     assert {p["family"] for p in data["primitives"]} <= set(mitigation.FAMILIES) and len(data["primitives"]) >= 3
-    assert set(data["primitives"][0]) == {"family", "exposure", "locations", "languages", "target", "recommendation"}
+    assert set(data["primitives"][0]) == {"family", "exposure", "locations", "fix_types", "languages", "target",
+                                          "recommendation"}
 
 
 def test_the_scaffold_files_are_rendered_from_the_samples(tree, tmp_path):

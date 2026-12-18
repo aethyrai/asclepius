@@ -459,7 +459,8 @@ _RESULT = _map({
         "location": "location", "ecosystem": "eco", "pack_id": "pack-id", "confidence": _const("high", "low"),
         "relevance": _const("source", "cert", "settings", "infra", "test", "doc", "config", "data"),
         "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE,
-        "certificate": ("anymap",)},       # checked against the certificate file: _certificate_ok
+        "certificate": ("anymap",),        # checked against the certificate file: _certificate_ok
+        "fix_type": ("enum", frozenset(engine.FIX_TYPES))},
         ("category", "detail", "location")))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that
     # the scan could not read cannot always be shown to exist)
@@ -507,6 +508,7 @@ _SARIF = _map({
             "message": _map({"text": ("sarif-message",)}, ("text",)),
             "properties": _map({"severity": _const("critical", "high", "info"), "target": _TARGET, "pack": "pack-id",
                                 "ecosystem": "eco", "confidence": _const("high", "low"),
+                                "fix_type": ("enum", frozenset(engine.FIX_TYPES)),
                                 "exposure_role": ("enum", _ROLES), "exposure_years": ("or", "int", "null")}),
             "baselineState": _const("new", "unchanged"),
             "locations": ("list", _map({"physicalLocation": _map({"artifactLocation": _map({"uri": "location"})})}))})),
@@ -524,7 +526,10 @@ _MIGRATION_CORE = _map({
                   "null"),
     "risk_inputs": _RISK, "mentions": "int",
     "primitives": ("list", _map({"family": ("enum", frozenset(mitigation.FAMILIES)), "exposure": _EXPOSURE,
-                                 "locations": ("list", "location")}, ("family", "exposure", "locations"))),
+                                 "locations": ("list", "location"),
+                                 # a plan family holds no dependency: never "upgrade"
+                                 "fix_types": _map({k: "int" for k in engine.FIX_TYPES if k != "upgrade"})},
+                                ("family", "exposure", "locations", "fix_types"))),
     "dependencies": _PAIRS, "tls_settings": _PAIRS,
     "inventory": ("or", _map({
         "pack_id": "pack-id", "pack_sha256": ("or", "sha", _const("no file")),

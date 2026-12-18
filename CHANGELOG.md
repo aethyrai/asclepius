@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Each finding states the kind of work that removes it.** A team plans the work by kind: a setting
+  ships with a deploy, a certificate needs a re-issue, code needs a release, a library needs an
+  upgrade.
+  - The JSON result and SARIF give each finding to fix a `fix_type`: `config` (change a setting),
+    `reissue` (re-issue a certificate or key), `code` (change code) or `upgrade` (upgrade a
+    library). It comes from what the scan saw (the category, the scan that found it and the kind of
+    file), never from a guess at the code. A quantum-safe finding has none.
+  - The migration plan counts the locations of each family by fix type (`fix_types`), and the
+    Markdown plan has a "Work by kind of change" table.
+  - The dashboard shows the fix type of each location, the counts in the plan, and the inventory
+    record of each certificate in the detail panel.
+
 - **Each certificate has an inventory record.** In 0.2.1 a certificate was a finding such as
   `X.509 certificate RSA-2048 — …`, and the CBOM grouped every RSA-2048 certificate in one asset. A
   team re-issues certificates one by one, so it needs to know which is which.

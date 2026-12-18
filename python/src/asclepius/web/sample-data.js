@@ -21,6 +21,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "confidence": "low",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -34,6 +35,7 @@ export const ASC_SAMPLE = {
         "location": "tls-ingress/terminator.py:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -47,6 +49,7 @@ export const ASC_SAMPLE = {
         "location": "firmware-signing/ota.py:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -60,6 +63,7 @@ export const ASC_SAMPLE = {
         "location": "device-identity/attest.go:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -73,6 +77,7 @@ export const ASC_SAMPLE = {
         "location": "device-identity/attest.go:4",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "signature",
           "exposure_years": 10
@@ -139,6 +144,7 @@ export const ASC_SAMPLE = {
         "pack_id": "pq-readiness",
         "confidence": "low",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -152,6 +158,7 @@ export const ASC_SAMPLE = {
         "location": "legacy-vpn/tunnel.c:2",
         "pack_id": "pq-readiness",
         "relevance": "source",
+        "fix_type": "code",
         "exposure": {
           "role": "unknown",
           "exposure_years": null
@@ -166,6 +173,7 @@ export const ASC_SAMPLE = {
         "ecosystem": "pypi",
         "pack_id": "pq-readiness",
         "relevance": "doc",
+        "fix_type": "upgrade",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -180,6 +188,7 @@ export const ASC_SAMPLE = {
         "ecosystem": "pypi",
         "pack_id": "pq-readiness",
         "relevance": "doc",
+        "fix_type": "upgrade",
         "exposure": {
           "role": "key-establishment",
           "exposure_years": 11
@@ -298,7 +307,7 @@ export const ASC_SAMPLE = {
     "tool": "asclepius",
     "version": "0.2.1",
     "type": "pq-readiness-attestation",
-    "timestamp": "2026-12-17T18:10:19Z",
+    "timestamp": "2026-12-18T17:36:26Z",
     "subject": {
       "path": "quantum-estate",
       "files_scanned": 8,
@@ -628,11 +637,11 @@ export const ASC_SAMPLE = {
         "program": "asclepius-signer 0.2.0",
         "platform": "linux/amd64"
       },
-      "key_id": "sha256:f1049871e3a04c9a"
+      "key_id": "sha256:6deb75fba48be1a3"
     },
     "cbom": {
       "file": "attestation.cbom.json",
-      "sha256": "sha256:85fdfa8dffde7838f020ef7aa231f94c93e77e41fe87981a0892a958be01a842"
+      "sha256": "sha256:4fa56ff1b7738ca9e86134b7563803510b6fe5ae2afe052e4000742f1e3c2b0f"
     }
   }
 };

@@ -152,7 +152,7 @@
 .band-dep { background: var(--dep-bg); }
 .risk-band-label { font-size: var(--fs-s); font-weight: 700; letter-spacing: .04em; }
 .occ { display: flex; flex-direction: column; }
-.occ-row { font-size: var(--fs-s); color: var(--text); display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-soft); padding: 7px 0; }
+.occ-row { font-size: var(--fs-s); color: var(--text); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-soft); padding: 7px 0; }
 .rec { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); padding: 16px; }
 .rec-text { font-size: var(--fs-m); line-height: 1.6; color: var(--text); }
 
@@ -198,6 +198,7 @@
 .source-attestation { color: var(--accent); border-color: var(--accent-line); }
 .determination-link { margin-left: 10px; font-weight: 600; }
 .occ-tags { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+.occ-cert { flex-basis: 100%; padding: 4px 0 2px 12px; border-left: 2px solid var(--line-soft); }
 .occ { list-style: none; margin: 0; padding: 0; }
 .card { text-align: left; width: 100%; color: inherit; font: inherit; }
 .trow .cell-name { font-size: var(--fs-s); font-weight: 700; color: var(--text); }

@@ -49,6 +49,8 @@ export function familyOf(name) {
   if (/DES|3DES|RC4|AES|SYMMETRIC|CHACHA|BLOWFISH/.test(n)) return "Symmetric";
   return name.split(/[\s/]/)[0];
 }
+// The kind of work that removes a finding (engine.fix_type; report.FIX_TYPE_LABELS has the same words).
+export const FIX_LABEL = { config: "change a setting", reissue: "re-issue a certificate or key", code: "change code", upgrade: "upgrade a library" };
 export const RISK = {
   "quantum-vulnerable": { key: "shor", label: "Shor-breakable" },
   "quantum-weakened": { key: "grover", label: "Grover-weakened" },
@@ -95,6 +97,12 @@ export function relLocation(location, targets) {
     if (root && loc.indexOf(root + "/") === 0) return loc.slice(root.length + 1);
   }
   return loc;
+}
+// "change code (2), change a setting (1)": the fix types of a count map, in the order of FIX_LABEL.
+export function fixTypeText(counts) {
+  var c = counts && typeof counts === "object" ? counts : {};
+  return Object.keys(FIX_LABEL).filter(function (k) { return typeof c[k] === "number" && c[k] > 0; })
+    .map(function (k) { return FIX_LABEL[k] + " (" + c[k] + ")"; }).join(", ");
 }
 export function moduleOf(location) {
   // The containing directory is the meaningful "module". Works for both relative sample paths
@@ -157,7 +165,7 @@ export function normalize(result, attestation, migration) {
       groups[key] = {
         id: key.replace(/[^a-z0-9]+/gi, "-").toLowerCase(),
         name: name, family: fam, category: cat, risk: RISK[cat] || RISK["quantum-weakened"],
-        target: "", roles: {}, ecosystem: f.ecosystem || "",
+        target: "", roles: {}, ecosystem: f.ecosystem || "", fixTypes: {},
         sampleDetail: f.detail, confidence: "high", occurrences: [], modules: {},
         exposureYears: null, exposureRole: "unknown",
       };
@@ -177,7 +185,10 @@ export function normalize(result, attestation, migration) {
       baselineStatus: f.baseline_status || null, target: f.target || null,
       exposureYears: f.exposure && typeof f.exposure.exposure_years === "number" ? f.exposure.exposure_years : null,
       exposureRole: f.exposure ? String(f.exposure.role || "") : null,
+      fixType: FIX_LABEL[f.fix_type] ? f.fix_type : null,
+      certificate: f.certificate && typeof f.certificate === "object" ? f.certificate : null,
     });
+    if (FIX_LABEL[f.fix_type]) g.fixTypes[f.fix_type] = (g.fixTypes[f.fix_type] || 0) + 1;
     g.modules[mod] = true;
     if (f.confidence === "low") g.confidence = "low";
   });

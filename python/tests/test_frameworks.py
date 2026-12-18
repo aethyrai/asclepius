@@ -169,7 +169,7 @@ def test_migrate_omb_plan_on_a_clean_tree_says_what_it_found(tmp_path):
 def test_migrate_without_framework_is_unchanged(tree, tmp_path):
     plan = _plan(tree, tmp_path)
     headings = [ln[3:] for ln in plan.splitlines() if ln.startswith("## ")]
-    assert headings[:3] == ["Exposure inputs", "Summary", "Migration order"]
+    assert headings[:4] == ["Exposure inputs", "Summary", "Work by kind of change", "Migration order"]
     assert UNFILLED not in plan
 
 

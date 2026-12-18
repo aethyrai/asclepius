@@ -1,6 +1,6 @@
 // Migration: the inventory by transition state, filtered by module.
 import { el } from "./dom.js";
-import { relLocation } from "./model.js";
+import { relLocation, fixTypeText } from "./model.js";
 import { dotEl, pct, locEl, sourceTag, plural, kvRow, lbl } from "./ui.js";
 
 export function render(m, r, act) {
@@ -60,6 +60,7 @@ function plan(m) {
   box.appendChild(el("p", { class: "h-sub" }, plural(counts.families || 0, "family", "families") + " to migrate, " +
     plural(counts.actionable || 0, "location", "locations") + " in source, " + plural(counts.mentions || 0, "mention", "mentions") +
     " elsewhere. Languages: " + ((p.languages || []).join(", ") || "none") + ". Version " + (p.version || "not stated") + "."));
+  if (fixTypeText(counts.fix_types)) box.appendChild(el("p", { class: "h-sub" }, "Work by kind of change: " + fixTypeText(counts.fix_types) + "."));
 
   (p.primitives || []).forEach(function (pr) {
     const ex = pr.exposure || {}, rec = pr.recommendation || {};
@@ -72,6 +73,7 @@ function plan(m) {
       targets.appendChild(el("li", null, t.kind + ": " + t.classical + " → " + t.pq_target + (t.hybrid ? " (hybrid " + t.hybrid + ")" : "") + ", strong " + t.strong_target));
     });
     card.appendChild(targets);
+    if (fixTypeText(pr.fix_types)) card.appendChild(kvRow("Kind of change", fixTypeText(pr.fix_types)));
     if (rec.summary) card.appendChild(el("p", { class: "fw-text" }, rec.summary));
     if (rec.extra) card.appendChild(el("p", { class: "fw-text" }, rec.extra));
     if (rec.transition) card.appendChild(el("p", { class: "h-sub fw-text" }, rec.transition));

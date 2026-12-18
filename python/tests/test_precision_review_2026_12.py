@@ -175,7 +175,7 @@ def test_a_low_confidence_finding_is_a_mention_not_a_plan_item():
     fams, _ = migrate._group([live, comment])
     assert [loc for loc, _ in fams[0]["locations"]] == ["src/a.py:9"]
     data = migrate.plan_data(".", "0.2.0", [live, comment])
-    assert data["counts"] == {"actionable": 1, "families": 1, "mentions": 1}
+    assert data["counts"] == {"actionable": 1, "families": 1, "mentions": 1, "fix_types": {"code": 1}}
 
 
 # --- 3: a parsed key of a class that the classifier does not know is not "post-quantum" ----------
