@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import base64
 import binascii
+import dataclasses
 import fnmatch
 import hashlib
 import json
@@ -381,6 +382,8 @@ class Finding:
     # the use that the rule names: "signature" | "key-establishment" | "" (mixed or unknown). Read by
     # risk.role_for; not an output field (the exposure block states the role) and not part of ==.
     role: str = field(default="", compare=False)
+    # the inventory record of a parsed certificate (`certificate_record`), else None. Not part of ==.
+    certificate: dict | None = field(default=None, compare=False)
     # NB: ecosystem/pack_id/confidence participate in the auto-generated __eq__/__hash__.
     # Baseline identity intentionally uses policy.finding_key (category/detail/location), NOT
     # ==, so it is unaffected. Don't dedup findings with set()/== across packs without care.
@@ -680,7 +683,55 @@ def _cert_extra(cert) -> str:
     return ("; " + "; ".join(parts)) if parts else ""
 
 
+_MAX_DN = 1024
+
+
+def _utc_text(dt) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _key_label(pubkey) -> str:
+    cls = _classify_public_key(pubkey)
+    if cls is not None:
+        return cls[0]
+    if isinstance(pubkey, _post_quantum_key_types()):
+        return _post_quantum_label(pubkey)
+    return type(pubkey).__name__
+
+
+def certificate_record(cert) -> dict | None:
+    """The inventory record of one X.509 certificate, or None when a field does not read. The text
+    comes from the scanned tree: a writer cleans it (report._clean) before it prints it."""
+    try:
+        from cryptography.hazmat.primitives import hashes
+
+        before = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before
+        after = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after
+        oid = cert.signature_algorithm_oid
+        sig = oid._name if oid._name and oid._name != "Unknown OID" else oid.dotted_string
+        return {
+            "subject": cert.subject.rfc4514_string()[:_MAX_DN],
+            "issuer": cert.issuer.rfc4514_string()[:_MAX_DN],
+            "serial": format(cert.serial_number, "x"),
+            "not_before": _utc_text(before),
+            "not_after": _utc_text(after),
+            "key": _key_label(cert.public_key()),
+            "signature_algorithm": sig,
+            "self_signed": cert.subject == cert.issuer,
+            "sha256": "sha256:" + cert.fingerprint(hashes.SHA256()).hex(),
+        }
+    except Exception:
+        return None
+
+
 def _finding_for_key(pubkey, cert, kind: str, full: str, target: str) -> Finding | None:
+    found = _finding_for_key_only(pubkey, cert, kind, full, target)
+    if found is not None and cert is not None:
+        found = dataclasses.replace(found, certificate=certificate_record(cert))
+    return found
+
+
+def _finding_for_key_only(pubkey, cert, kind: str, full: str, target: str) -> Finding | None:
     extra = _cert_extra(cert) if cert is not None else ""
     cls = _classify_public_key(pubkey)
     if cls is None:
@@ -911,7 +962,7 @@ def _embedded_key_finding(pem: bytes, loc: str, have_crypto: bool, target: str) 
         return Finding(target, "quantum-vulnerable", detail + _EMBEDDED_NOTE, location=loc,
                        confidence="high" if private else "low")
     return Finding(target, found.category, found.detail + _EMBEDDED_NOTE, location=loc,
-                   confidence=found.confidence)
+                   confidence=found.confidence, certificate=found.certificate)
 
 
 def _pem_blocks(text: str) -> list[tuple[int, bytes]]:
@@ -950,12 +1001,7 @@ def scan_embedded_keys(roots: list[str], target: str = "certs") -> list[Finding]
     location is `path:line` of the block. A file that the certificate scan reads by its extension is
     left to that scan. Bounded: the usual pruning, depth and read cap, and
     `_MAX_EMBEDDED_KEYS_PER_FILE` blocks for each file."""
-    try:
-        import cryptography  # noqa: F401
-
-        have_crypto = True
-    except ImportError:
-        have_crypto = False
+    have_crypto = _have_crypto()
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
@@ -972,22 +1018,31 @@ def scan_embedded_keys(roots: list[str], target: str = "certs") -> list[Finding]
                     continue
                 if _is_rule_definition(fn, text):
                     continue
-                for pos, pem in _pem_blocks(text)[:_MAX_EMBEDDED_KEYS_PER_FILE]:
-                    line = text.count("\n", 0, pos) + 1
-                    found = _embedded_key_finding(pem, f"{full}:{line}", have_crypto, target)
-                    if found is not None:
-                        out.append(found)
+                out.extend(_embedded_findings(text, full, have_crypto, target))
     return out
+
+
+def _embedded_findings(text: str, full: str, have_crypto: bool, target: str) -> list[Finding]:
+    out: list[Finding] = []
+    for pos, pem in _pem_blocks(text)[:_MAX_EMBEDDED_KEYS_PER_FILE]:
+        line = text.count("\n", 0, pos) + 1
+        found = _embedded_key_finding(pem, f"{full}:{line}", have_crypto, target)
+        if found is not None:
+            out.append(found)
+    return out
+
+
+def _have_crypto() -> bool:
+    try:
+        import cryptography  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def scan_certificates(roots: list[str], target: str = "certs") -> list[Finding]:
     """Flag quantum-vulnerable certificates/keys (.pem/.crt/.key/...). Read-only, size-capped."""
-    try:
-        import cryptography  # noqa: F401
-
-        have_crypto = True
-    except ImportError:
-        have_crypto = False
+    have_crypto = _have_crypto()
     out: list[Finding] = []
     for root in roots:
         rp = Path(root)
@@ -1007,24 +1062,48 @@ def scan_certificates(roots: list[str], target: str = "certs") -> list[Finding]:
                     raw = Path(full).read_bytes()
                 except OSError:
                     continue
-                if any(fnmatch.fnmatch(low, g) for g in _KEYSTORE_GLOBS):
-                    # JKS/BKS are vendor-specific binary formats — can't parse without keytool; flag as likely.
-                    finding: Finding | None = Finding(
-                        target, "quantum-vulnerable",
-                        "Java keystore (JKS/BKS) — classical key material likely; inspect with keytool",
-                        location=full, confidence="low")
-                elif any(fnmatch.fnmatch(low, g) for g in _PKCS12_GLOBS):
-                    finding = _analyze_pkcs12(raw, full, have_crypto, target)
-                elif any(fnmatch.fnmatch(low, g) for g in _PGP_GLOBS):
-                    finding = _analyze_pgp(raw, full, target)
-                elif any(fnmatch.fnmatch(low, g) for g in _PKCS7_GLOBS):
-                    out.extend(_analyze_pkcs7(raw, full, have_crypto, target))
-                    continue
-                else:
-                    finding = _analyze_cert(raw, full, have_crypto, target)
-                if finding is not None:
-                    out.append(finding)
+                out.extend(_cert_file_findings(raw, low, full, have_crypto, target))
     return out
+
+
+def _cert_file_findings(raw: bytes, low: str, full: str, have_crypto: bool, target: str) -> list[Finding]:
+    """The findings of one key or certificate file, by its lower-case name `low`."""
+    if any(fnmatch.fnmatch(low, g) for g in _KEYSTORE_GLOBS):
+        # JKS/BKS are vendor-specific binary formats — can't parse without keytool; flag as likely.
+        finding: Finding | None = Finding(
+            target, "quantum-vulnerable",
+            "Java keystore (JKS/BKS) — classical key material likely; inspect with keytool",
+            location=full, confidence="low")
+    elif any(fnmatch.fnmatch(low, g) for g in _PKCS12_GLOBS):
+        finding = _analyze_pkcs12(raw, full, have_crypto, target)
+    elif any(fnmatch.fnmatch(low, g) for g in _PGP_GLOBS):
+        finding = _analyze_pgp(raw, full, target)
+    elif any(fnmatch.fnmatch(low, g) for g in _PKCS7_GLOBS):
+        return _analyze_pkcs7(raw, full, have_crypto, target)
+    else:
+        finding = _analyze_cert(raw, full, have_crypto, target)
+    return [finding] if finding is not None else []
+
+
+def certificate_records_at(path: str) -> list[dict]:
+    """Every certificate record that a scan derives from the file at `path`: a certificate file, a
+    PKCS#7 or PKCS#12 bundle, or PEM blocks inside a text file. The own-report check uses it: a
+    record in a report is accepted only when the file gives the same record again."""
+    low = os.path.basename(path).lower()
+    have_crypto = _have_crypto()
+    if any(fnmatch.fnmatch(low, g) for g in _CERT_GLOBS):
+        try:
+            st = os.lstat(path)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_CERT_BYTES:
+                return []
+            raw = Path(path).read_bytes()
+        except OSError:
+            return []
+        found = _cert_file_findings(raw, low, path, have_crypto, "certs")
+    else:
+        text = _read_text_capped(path) if os.path.isfile(path) and not os.path.islink(path) else None
+        found = _embedded_findings(text, path, have_crypto, "certs") if text else []
+    return [f.certificate for f in found if f.certificate is not None]
 
 
 def scan_crypto(pack: Pack, roots: list[str], target: str = "codebase",

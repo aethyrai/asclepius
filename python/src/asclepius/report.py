@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import uuid
 from collections.abc import Iterable
@@ -38,6 +39,38 @@ _CTRL = re.compile(
 
 def _clean(text: str) -> str:
     return _CTRL.sub("?", text)
+
+
+def cleaned_record(rec: dict) -> dict:
+    """A certificate record with its text cleaned for output (the text comes from the scanned tree)."""
+    return {k: _clean(v) if isinstance(v, str) else v for k, v in rec.items()}
+
+
+_LINE_SUFFIX = re.compile(r"(.+):[0-9]+\Z", re.DOTALL)
+
+
+def location_path(location: str) -> str:
+    """The file of a finding location: `path` or `path:line`."""
+    m = _LINE_SUFFIX.fullmatch(location)
+    return m.group(1) if m and not os.path.isfile(location) else location
+
+
+def certificate_fields(rec: dict, location: str) -> tuple[str, dict[str, str], list[dict[str, str]]]:
+    """The CBOM name, `certificateProperties` (without `subjectPublicKeyRef`) and properties (without
+    the quantum status) of one certificate. The own-report check derives them again from the file."""
+    rec = cleaned_record(rec)
+    cert_props = {"subjectName": rec["subject"], "issuerName": rec["issuer"],
+                  "notValidBefore": rec["not_before"], "notValidAfter": rec["not_after"],
+                  "certificateFormat": "X.509"}
+    ext = os.path.splitext(location_path(location))[1].lstrip(".").lower()
+    if re.fullmatch(r"[a-z0-9]{1,12}", ext):
+        cert_props["certificateExtension"] = ext
+    props = [{"name": "asclepius:certificate-sha256", "value": rec["sha256"]},
+             {"name": "asclepius:serial", "value": rec["serial"]},
+             {"name": "asclepius:signature-algorithm", "value": rec["signature_algorithm"]},
+             {"name": "asclepius:self-signed", "value": "true" if rec["self_signed"] else "false"},
+             {"name": "asclepius:key", "value": rec["key"]}]
+    return (rec["subject"][:200] or "(no subject)"), cert_props, props
 
 
 def indicators(findings: Iterable[Finding]) -> list[Finding]:
@@ -83,6 +116,8 @@ def build_result(
             d["pack_id"] = f.pack_id
         if f.confidence != "high":      # omitted ⇒ high (keeps existing JSON stable)
             d["confidence"] = f.confidence
+        if f.certificate is not None:   # the inventory record of a parsed certificate
+            d["certificate"] = cleaned_record(f.certificate)
         if f.category.startswith("quantum"):  # migration relevance: actionable source/cert vs mention
             d["relevance"] = finding_relevance(f.location, f.detail)
         if in_baseline_mode:
@@ -335,7 +370,9 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
         groups.setdefault((_clean(_algo_name(f.detail)), f.category, asset_type), []).append(f)
 
     components: list[dict[str, Any]] = []
+    refs: dict[tuple[str, str, str], str] = {}
     for i, ((name, category, asset_type), fs) in enumerate(sorted(groups.items())):
+        refs[(name, category, asset_type)] = f"crypto-{i}-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         crypto_props: dict[str, Any] = {"assetType": asset_type}
         algo = _algorithm_properties(name, category, fs) if asset_type == "algorithm" else {}
         if algo:
@@ -344,7 +381,7 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
         conf = "high" if confs == {"high"} else ("low" if confs == {"low"} else "mixed")
         components.append({
             "type": "cryptographic-asset",
-            "bom-ref": f"crypto-{i}-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
+            "bom-ref": refs[(name, category, asset_type)],
             "name": name,
             "cryptoProperties": crypto_props,
             "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
@@ -356,6 +393,27 @@ def format_cbom(findings: list[Finding], properties: dict[str, str] | None = Non
                 *_detail_properties(fs),
                 *_exposure_properties(fs, risk),
             ],
+        })
+
+    # One certificate asset for each distinct certificate (by fingerprint), linked to its key asset:
+    # a team re-issues certificates one by one, and the key groups above do not say which is which.
+    cert_groups: dict[str, list[Finding]] = {}
+    for f in findings:
+        if f.certificate is not None and f.category in _STATUS:
+            cert_groups.setdefault(f.certificate["sha256"], []).append(f)
+    for sha, fs in sorted(cert_groups.items()):
+        first = fs[0]
+        name, cert_props, props = certificate_fields(first.certificate or {}, first.location)
+        key_group = (_clean(_algo_name(first.detail)), first.category,
+                     "related-crypto-material" if first.target == "certs" else "algorithm")
+        cert_props["subjectPublicKeyRef"] = refs[key_group]
+        components.append({
+            "type": "cryptographic-asset",
+            "bom-ref": f"cert-{len(components)}-{sha[7:23]}",
+            "name": name,
+            "cryptoProperties": {"assetType": "certificate", "certificateProperties": cert_props},
+            "evidence": {"occurrences": [{"location": _clean(f.location)} for f in fs]},
+            "properties": [{"name": "asclepius:quantum-status", "value": _STATUS[first.category]}, *props],
         })
 
     # Dependency-provided crypto: libraries declared in manifests (requirements.txt, package.json, …)

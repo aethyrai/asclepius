@@ -58,7 +58,7 @@ _RE = {
     "pack-id": re.compile(r"[a-z0-9][a-z0-9\-]{0,63}"),
     "date": re.compile(r"(?:[0-9]{4}-[0-9][0-9]-[0-9][0-9])?"),
     "eco": re.compile(r"[a-z0-9]{0,12}"),
-    "bom-ref": re.compile(r"(?:crypto|dep)-[0-9]{1,6}-[a-z0-9\-]{0,160}"),
+    "bom-ref": re.compile(r"(?:crypto|dep|cert)-[0-9]{1,6}-[a-z0-9\-]{0,160}"),
     "sha": re.compile(r"sha256:[0-9a-f]{16,64}"),
     "cert-parser": re.compile(r"(?:not installed|cryptography [0-9]{1,3}(?:\.[0-9]{1,3}){0,3}[0-9A-Za-z.+\-]{0,12})"),
     "time": re.compile(r"[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z"),
@@ -242,6 +242,15 @@ def _property_ok(name: str, value: Any, ctx: Context) -> bool:
         return value == "dependency-manifest"
     if name == "asclepius:detail":
         return _detail_ok(value, ctx)
+    # a certificate asset: the form here, the value against the certificate file (_component_ok)
+    if name == "asclepius:certificate-sha256":
+        return bool(re.fullmatch(r"sha256:[0-9a-f]{64}", value))
+    if name == "asclepius:serial":
+        return bool(re.fullmatch(r"-?[0-9a-f]{1,80}", value))
+    if name in ("asclepius:signature-algorithm", "asclepius:key"):
+        return bool(re.fullmatch(r"[A-Za-z0-9.\-]{1,64}", value))
+    if name == "asclepius:self-signed":
+        return value in ("true", "false")
     if name == "asclepius:details-omitted":      # how many details a CBOM component does not list
         return bool(re.fullmatch(r"[1-9][0-9]{0,5}", value))
     return False
@@ -285,6 +294,9 @@ def _valid(value: Any, schema: Any, ctx: Context) -> bool:
         return isinstance(value, str) and value in schema[1]
     if kind == "list":
         return isinstance(value, list) and all(_valid(v, schema[1], ctx) for v in value)
+    if kind == "finding":       # a result finding; a certificate record must match its file
+        return _valid(value, schema[1], ctx) and (
+            "certificate" not in value or _certificate_ok(value["certificate"], value["location"]))
     if kind == "map":
         keys, required = schema[1], schema[2]
         return (isinstance(value, dict) and required <= set(value) and set(value) <= set(keys)
@@ -318,6 +330,38 @@ def _valid(value: Any, schema: Any, ctx: Context) -> bool:
     return bool(m and m.group(2) in _CATEGORIES and _detail_ok(m.group(3), ctx))
 
 
+def _records_at(location: str) -> list[dict]:
+    return [report.cleaned_record(r) for r in engine.certificate_records_at(report.location_path(location))]
+
+
+def _certificate_ok(record: Any, location: str) -> bool:
+    """A certificate record of a result: the file at the finding's location gives the same record."""
+    return isinstance(record, dict) and record in _records_at(location)
+
+
+_CERT_PROPERTIES = frozenset(("asclepius:certificate-sha256", "asclepius:serial", "asclepius:signature-algorithm",
+                              "asclepius:self-signed", "asclepius:key"))
+
+
+def _certificate_component_ok(comp: dict) -> bool:
+    """A certificate asset of a CBOM: its name, certificate properties and properties are what the
+    tool derives from the file of its first occurrence, and every occurrence holds that certificate.
+    (`subjectPublicKeyRef` has its form checked by the schema.)"""
+    occurrences = comp.get("evidence", {}).get("occurrences") or []
+    if not occurrences:
+        return False
+    first = occurrences[0]["location"]
+    cert_props = dict(comp["cryptoProperties"].get("certificateProperties", {}))
+    cert_props.pop("subjectPublicKeyRef", None)
+    props = [p for p in comp.get("properties", []) if p.get("name") != "asclepius:quantum-status"]
+    for rec in engine.certificate_records_at(report.location_path(first)):
+        name, want_props, want = report.certificate_fields(rec, first)
+        if (comp.get("name"), cert_props, props) == (name, want_props, want):
+            return all(any(r["sha256"] == rec["sha256"] for r in _records_at(o["location"]))
+                       for o in occurrences[1:])
+    return False
+
+
 def _component_ok(comp: dict, ctx: Context) -> bool:
     """The NAME of a CBOM component, by the details that the component itself states.
 
@@ -326,6 +370,12 @@ def _component_ok(comp: dict, ctx: Context) -> bool:
     short name that the tool derives from EACH of those details. So no list of name forms exists
     that a new kind of finding can miss (a selector keyword beside a suite did: review O3).
     A library: the dependency name that starts its own detail text."""
+    crypto = comp.get("cryptoProperties", {})
+    if crypto.get("assetType") == "certificate":
+        return set(crypto) == {"assetType", "certificateProperties"} and _certificate_component_ok(comp)
+    if "certificateProperties" in crypto or any(p.get("name") in _CERT_PROPERTIES
+                                                for p in comp.get("properties", [])):
+        return False                         # certificate fields belong to a certificate asset only
     name = comp.get("name")
     details = [p.get("value") for p in comp.get("properties", []) if p.get("name") == "asclepius:detail"]
     if not details or not all(isinstance(d, str) for d in details):
@@ -404,12 +454,13 @@ _ATTESTATION = _map({
 _RESULT = _map({
     "tool": _const("asclepius"), "version": "version", "pack": "pack-id", "targets_scanned": ("list", _TARGET),
     "indicators_found": "int", "clean": "bool",
-    "findings": ("list", _map({
+    "findings": ("list", ("finding", _map({
         "target": _TARGET, "severity": _const("critical", "high", "info"), "category": _CAT, "detail": "detail",
         "location": "location", "ecosystem": "eco", "pack_id": "pack-id", "confidence": _const("high", "low"),
         "relevance": _const("source", "cert", "settings", "infra", "test", "doc", "config", "data"),
-        "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE},
-        ("category", "detail", "location"))),
+        "baseline_status": _const("new", "unchanged"), "exposure": _EXPOSURE,
+        "certificate": ("anymap",)},       # checked against the certificate file: _certificate_ok
+        ("category", "detail", "location")))),
     # the block of the attestation, and the full list of unreadable paths (form only: a path that
     # the scan could not read cannot always be shown to exist)
     "coverage": _COVERAGE, "unreadable": _PATHS, "unreadable_truncated": "bool",
@@ -427,7 +478,13 @@ _CBOM = _map({
         "properties": ("props",)}, ("tools",)),
     "components": ("list", _map({
         "type": _const("cryptographic-asset", "library"), "bom-ref": "bom-ref", "name": ("component-name",),
-        "cryptoProperties": _map({"assetType": _const("algorithm", "related-crypto-material"),
+        "cryptoProperties": _map({"assetType": _const("algorithm", "related-crypto-material", "certificate"),
+                                  # free text from the certificate: checked against the file (_component_ok)
+                                  "certificateProperties": _map({
+                                      "subjectName": "exact-elsewhere", "issuerName": "exact-elsewhere",
+                                      "notValidBefore": "time", "notValidAfter": "time",
+                                      "subjectPublicKeyRef": "bom-ref", "certificateFormat": _const("X.509"),
+                                      "certificateExtension": "eco"}),
                                   "algorithmProperties": _map({
                                       "nistQuantumSecurityLevel": "int", "parameterSetIdentifier": "token",
                                       "primitive": _const("signature", "key-agree", "pke", "kem", "hash", "mac",

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Each certificate has an inventory record.** In 0.2.1 a certificate was a finding such as
+  `X.509 certificate RSA-2048 — …`, and the CBOM grouped every RSA-2048 certificate in one asset. A
+  team re-issues certificates one by one, so it needs to know which is which.
+  - The JSON result gives each certificate finding a `certificate` record: `subject`, `issuer`,
+    `serial` (hex), `not_before`, `not_after`, `key`, `signature_algorithm`, `self_signed` and
+    `sha256` (the fingerprint). This applies to certificate files, PKCS#7 and PKCS#12 bundles, and
+    certificates inside text files.
+  - The CBOM has one `certificate` asset for each certificate, by fingerprint, with
+    `certificateProperties` and a `subjectPublicKeyRef` to its key asset. The same certificate in
+    two files is one asset with two occurrences.
+  - A record holds text from the scanned tree. A report with a record counts as the tool's own
+    output only when the file at the finding's location gives the same record again. A forged or
+    out-of-date record makes the file an ordinary file, and the scan reads it.
+
 - **The settings reader reads Envoy and Caddy.** In 0.2.1 a scan gave no settings finding for the TLS
   choices of either server, and the scope did not say so.
   - Envoy: `tls_params` in a YAML or JSON file (`ecdh_curves`, `cipher_suites`,
