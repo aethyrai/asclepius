@@ -7,7 +7,9 @@ choose algorithms and classifies each NAME against the pack's `config_algorithms
 Which names are vulnerable is data (the pack). How a file is parsed is code (here).
 
 Servers read: OpenSSH, nginx (and its proxy/grpc/uwsgi/mail/stream variants), Apache mod_ssl,
-HAProxy, OpenSSL config, Dovecot, Postfix. Templates and backups of those files are read too
+HAProxy, OpenSSL config, Dovecot, Postfix, Java security properties, Envoy (`tls_params` in YAML or
+JSON), Caddy (a `tls { }` block of a Caddyfile, or `tls_connection_policies` in its JSON).
+Templates and backups of those files are read too
 (`sshd_config.j2`, `nginx.conf.template`, `ssl.conf.bak`): a source repository holds templates.
 
 Limits, disclosed in the scan scope:
@@ -30,6 +32,8 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import yaml
 
 from . import engine
 from .engine import Finding
@@ -106,6 +110,21 @@ _JAVA = {"jdk.tls.disabledalgorithms": "disabled", "jdk.certpath.disabledalgorit
          "jdk.security.legacyalgorithms": "disabled", "jdk.tls.namedgroups": "groups",
          "jdk.tls.client.protocols": "protocols", "jdk.tls.server.protocols": "protocols",
          "jdk.tls.client.ciphersuites": "ciphers", "jdk.tls.server.ciphersuites": "ciphers"}
+# Envoy `tls_params` (YAML or JSON; the JSON form of a proto may use camelCase names) and Caddy JSON
+# `tls_connection_policies`: key -> value kind. "min" and "max" are protocol versions.
+_YAML_EXTS = frozenset((".yaml", ".yml", ".json"))
+_YAML_MARKERS = ("tls_params", "tlsParams", "tls_connection_policies")
+_ENVOY = {"ecdh_curves": "groups", "ecdhCurves": "groups", "cipher_suites": "ciphers",
+          "cipherSuites": "ciphers", "signature_algorithms": "sigalgs", "signatureAlgorithms": "sigalgs",
+          "tls_minimum_protocol_version": "min", "tlsMinimumProtocolVersion": "min",
+          "tls_maximum_protocol_version": "max", "tlsMaximumProtocolVersion": "max"}
+_CADDY_JSON = {"curves": "groups", "cipher_suites": "ciphers", "protocol_min": "min", "protocol_max": "max"}
+# Caddyfile subdirectives, read inside a `tls { }` block only (`protocols h1 h2` elsewhere is HTTP)
+_CADDY = {"protocols": "protocol-range", "curves": "groups", "ciphers": "ciphers"}
+_CADDY_PLACEHOLDER = re.compile(r"\{[$\w.:-]+\}")      # {$ENV_VAR}, {env.X}
+_CADDY_COMMENT = re.compile(r"(?:^|\s)#.*$")
+_PROTOCOL_NAMES = {"tlsv1_0": "TLSv1.0", "tlsv1_1": "TLSv1.1", "tlsv1_2": "TLSv1.2", "tlsv1_3": "TLSv1.3",
+                   "tls1.0": "TLSv1.0", "tls1.1": "TLSv1.1", "tls1.2": "TLSv1.2", "tls1.3": "TLSv1.3"}
 _KV_LINE = re.compile(r"^([A-Za-z_][\w.-]*)\s*=\s*(.*)$")
 _SPLIT_LIST = re.compile(r"[:,\s/]+")
 _DH_LABEL = "finite-field DH parameters"
@@ -338,6 +357,145 @@ class _Collector:
             self.add("tls_protocols", "TLS", token[2:] if token.startswith(">=") else token, directive, loc)
 
 
+def _probe(col: _Collector) -> _Collector:
+    """A collector with the same table and an empty result: it reads a line without reporting it."""
+    return _Collector(Pack(id="probe", name="probe", config_algorithms=col.tables), col.target, ConfigScan())
+
+
+def _guarded(col: _Collector, raw: str, loc: str, work) -> None:
+    """Run `work(collector)` for a directive on the physical line `raw`. On a `pq-allow` line report
+    nothing, and record the line when it HIDES a finding."""
+    if not engine._line_is_suppressed(raw):
+        work(col)
+        return
+    probe = _probe(col)
+    work(probe)
+    if any(f.category != "quantum-safe" for f in probe.r.findings) and loc not in col.r.suppressed:
+        col.r.suppressed.append(loc)
+    col.r.owned |= probe.r.owned
+
+
+def _setting(col: _Collector, kind: str, directive: str, value: str, loc: str) -> None:
+    """One value of an Envoy or Caddy setting. `kind` is a `_Collector.value` kind, or "min" / "max"
+    for a protocol version (`TLSv1_2`, `tls1.2`; `TLS_AUTO` is the server default)."""
+    if kind not in ("min", "max"):
+        if kind == "ciphers":       # Envoy `[A|B]`: an equal-preference group of two suites
+            value = value.replace("[", " ").replace("]", " ").replace("|", ":")
+        col.value(kind, directive, value, loc)
+        return
+    col.r.owned.add(loc)
+    if col.template(value, loc) or value.strip().lower() == "tls_auto":
+        return
+    name = _PROTOCOL_NAMES.get(value.strip().lower(), value.strip())
+    if kind == "max" and name.lower() in _BELOW_TLS13:
+        col.exclude_tls13(directive, loc)
+    col.add("tls_protocols", "TLS", name, directive, loc)
+
+
+def _yaml_settings(col: _Collector, mapping: yaml.MappingNode, keys: dict[str, str], lines: list[str],
+                   full: str) -> None:
+    for key, val in mapping.value:
+        kind = keys.get(key.value) if isinstance(key, yaml.ScalarNode) else None
+        if kind is None:
+            continue
+        items = [val] if isinstance(val, yaml.ScalarNode) else (
+            val.value if isinstance(val, yaml.SequenceNode) else [])
+        for item in items:
+            if not isinstance(item, yaml.ScalarNode):
+                continue                     # a nested list or a mapping: not a value Envoy or Caddy takes
+            lineno = item.start_mark.line + 1
+            loc = f"{full}:{lineno}"
+            _guarded(col, lines[lineno - 1], loc,
+                     lambda c, k=kind, d=key.value, v=item.value, lc=loc: _setting(c, k, d, v, lc))
+
+
+def _scan_yaml(col: _Collector, text: str, full: str) -> None:
+    """Envoy `tls_params` and Caddy `tls_connection_policies` anywhere in a YAML or JSON file.
+
+    The file is composed, not loaded: each node keeps its line, and an alias is the same node, so a
+    node is read once (an alias bomb costs no more than its text). A file that does not parse is not
+    read: a template (a Helm chart) is disclosed as templated, anything else as a skipped file."""
+    try:
+        docs = [d for d in yaml.compose_all(text, Loader=yaml.SafeLoader) if d is not None]
+    except (yaml.YAMLError, RecursionError):
+        if _TEMPLATE.search(text):
+            col.r.templated.append(f"{full}:1")
+        else:
+            col.r.skipped_files += 1
+        return
+    lines = text.splitlines()
+    start, col.no_tls13 = len(col.r.findings), []
+    seen: set[int] = set()       # nodes walked
+    read: set[int] = set()       # settings mappings read (an anchored one is walked before its alias)
+    stack: list[yaml.Node] = list(reversed(docs))
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.SequenceNode):
+            stack.extend(reversed(node.value))
+        elif isinstance(node, yaml.MappingNode):
+            for key, val in reversed(node.value):
+                name = key.value if isinstance(key, yaml.ScalarNode) else None
+                if name in ("tls_params", "tlsParams") and isinstance(val, yaml.MappingNode):
+                    if id(val) not in read:
+                        read.add(id(val))
+                        _yaml_settings(col, val, _ENVOY, lines, full)
+                elif name == "tls_connection_policies" and isinstance(val, yaml.SequenceNode):
+                    for policy in val.value:
+                        if isinstance(policy, yaml.MappingNode) and id(policy) not in read:
+                            read.add(id(policy))
+                            _yaml_settings(col, policy, _CADDY_JSON, lines, full)
+                else:
+                    stack.append(val)
+    col.require_tls13(start)
+
+
+def _caddy_statement(col: _Collector, tokens: list[str], loc: str) -> None:
+    kind = _CADDY.get(tokens[0].lower())
+    if kind is None or len(tokens) < 2:
+        return
+    directive, args = tokens[0], tokens[1:]
+    if _CADDY_PLACEHOLDER.search(" ".join(args)):
+        col.r.owned.add(loc)                 # an environment placeholder fills in the names
+        if loc not in col.r.templated:
+            col.r.templated.append(loc)
+        return
+    if kind == "protocol-range":             # `protocols <min> [<max>]`
+        _setting(col, "min", directive, args[0], loc)
+        if len(args) > 1:
+            _setting(col, "max", directive, args[1], loc)
+    else:
+        col.value(kind, directive, " ".join(args), loc)
+
+
+def _scan_caddy(col: _Collector, text: str, full: str) -> None:
+    """The `tls { }` blocks of a Caddyfile. A block opens with `{` at the end of a token list and
+    closes with `}`; a statement ends at the end of its line or at a brace."""
+    start, col.no_tls13 = len(col.r.findings), []
+    blocks: list[str] = []
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        if len(raw) > engine._MAX_LINE:
+            col.r.skipped_long_lines += 1
+            continue
+        loc = f"{full}:{lineno}"
+        stmt: list[str] = []
+        for tok in [*_CADDY_COMMENT.sub("", raw).split(), "\n"]:
+            if tok not in ("{", "}", "\n"):
+                stmt.append(tok)
+                continue
+            if tok == "{":
+                blocks.append(stmt[0].lower() if stmt else "")
+            else:
+                if stmt and blocks and blocks[-1] == "tls":
+                    _guarded(col, raw, loc, lambda c, t=stmt, lc=loc: _caddy_statement(c, t, lc))
+                if tok == "}" and blocks:
+                    blocks.pop()
+            stmt = []
+    col.require_tls13(start)
+
+
 def _ssh_statement(col: _Collector, line: str, loc: str, _openssl_file: bool) -> None:
     parts = re.split(r"[\s=]+", line.strip(), maxsplit=1)
     key = parts[0].lower()
@@ -443,9 +601,14 @@ def _base_name(fn: str) -> str:
 
 
 def _file_kind(dirpath: str, fn: str) -> tuple[str, bool] | None:
-    """("ssh" | "tls", is an OpenSSL configuration file) for a settings file, else None."""
+    """("ssh" | "tls" | "yaml" | "caddy", is an OpenSSL configuration file) for a settings file, else
+    None. A "yaml" file (YAML or JSON) is read only when it names an Envoy or Caddy TLS key."""
     low = _base_name(fn)
     parent = os.path.basename(dirpath).lower()
+    if os.path.splitext(low)[1] in _YAML_EXTS and parent not in _SSH_DIRS:
+        return "yaml", False
+    if low == "caddyfile" or low.startswith("caddyfile.") or low.endswith(".caddyfile"):
+        return "caddy", False
     if os.path.splitext(low)[1] in _NOT_SETTINGS_EXTS and parent not in _SSH_DIRS:
         return None                          # code, data or a document that only has a settings-like name
     if parent in _SSH_DIRS or fnmatch.fnmatchcase(low, _SSH_GLOB):
@@ -555,8 +718,7 @@ def _scan_text(col: _Collector, text: str, full: str, kind: str, openssl_file: b
         loc = f"{full}:{lineno}"
         if is_comment is None:
             # a `pq-allow` line: report nothing, but record it when it HIDES a finding
-            probe = _Collector(Pack(id="probe", name="probe", config_algorithms=col.tables), col.target,
-                               ConfigScan())
+            probe = _probe(col)
             if statement.strip():
                 parse(probe, statement, loc, openssl_file)
             if any(f.category != "quantum-safe" for f in probe.r.findings):
@@ -566,8 +728,7 @@ def _scan_text(col: _Collector, text: str, full: str, kind: str, openssl_file: b
         if is_comment:
             # a commented-out directive enables nothing: own the line (so a source pattern does
             # not flag it), and emit no finding for it
-            probe = _Collector(Pack(id="probe", name="probe", config_algorithms=col.tables), col.target,
-                               ConfigScan())
+            probe = _probe(col)
             parse(probe, statement, loc, openssl_file)
             col.r.owned |= probe.r.owned
             continue
@@ -610,9 +771,19 @@ def scan_configs_detailed(pack: Pack, roots: list[str], target: str = "codebase"
                 if os.path.islink(full):
                     continue    # e.g. sites-enabled/x -> sites-available/x: read where the file lives
                 text = engine._read_text_capped(full)
+                if kind[0] == "yaml":
+                    # most YAML and JSON is not a TLS setting: read only a file that names a TLS key.
+                    # A file the capped reader refuses is disclosed by the pattern scan.
+                    if text is not None and any(m in text for m in _YAML_MARKERS):
+                        result.files_read += 1
+                        _scan_yaml(col, text, full)
+                    continue
                 if text is None:
                     result.skipped_files += 1
                     continue
                 result.files_read += 1
-                _scan_text(col, text, full, kind[0], kind[1])
+                if kind[0] == "caddy":
+                    _scan_caddy(col, text, full)
+                else:
+                    _scan_text(col, text, full, kind[0], kind[1])
     return result

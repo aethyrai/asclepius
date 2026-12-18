@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The settings reader reads Envoy and Caddy.** In 0.2.1 a scan gave no settings finding for the TLS
+  choices of either server, and the scope did not say so.
+  - Envoy: `tls_params` in a YAML or JSON file (`ecdh_curves`, `cipher_suites`,
+    `signature_algorithms`, `tls_minimum_protocol_version`, `tls_maximum_protocol_version`, and their
+    camelCase JSON names). Each name gets the line where it is written.
+  - Caddy: the `protocols`, `curves` and `ciphers` lines of a `tls { }` block in a Caddyfile, and
+    `tls_connection_policies` in the JSON configuration. A `protocols` line outside a `tls` block
+    names HTTP versions and is not read.
+  - A maximum version below TLS 1.3 makes a hybrid group "cannot be negotiated", as for nginx.
+  - A YAML file that does not parse is not read. A Helm template is disclosed as templated, any
+    other file as skipped, and both block a readiness claim. A YAML alias is read once, so an alias
+    bomb cannot hang the scan.
+
 - **The dashboard is easier to read and act on.**
   - "Not quantum-ready" lists its reasons, with a link to the Shor-breakable list.
   - A card's target follows the use that the scan reported: ML-DSA (FIPS 204) for a signature,

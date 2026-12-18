@@ -84,7 +84,7 @@ Exit codes:
 | Source code | `rsa.generate_private_key(...)`, `ECDSA`, JWT `RS256`, PKCS#11 `CKM_RSA_PKCS` |
 | Certificates and keys | `.pem`, `.crt`, `.key`, `.p12`, PGP key files, PKCS#7 files. The report gives the key type and size. |
 | Keys inside other files | A private key in a `.env` file, a service-account JSON file, a Kubernetes Secret |
-| SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, and their templates |
+| SSH and TLS settings | `sshd_config`, nginx, Apache, HAProxy, OpenSSL, Dovecot, Postfix, `java.security`, Envoy `tls_params` (YAML or JSON), Caddy (`Caddyfile` `tls` block or JSON), and their templates |
 | Cloud and VPN settings | AWS, Google and Azure key specifications, IPsec, OpenVPN, WireGuard |
 | Dependency manifests | declared dependencies that bring classical cryptography, such as `paramiko` |
 | Infrastructure as code | Terraform `tls_private_key`, AWS ACM key algorithms and load-balancer TLS policies, cert-manager `privateKey.algorithm` |
