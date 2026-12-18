@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (beta)
+
+A minor release. It fixes findings that 0.2.1 missed or rated too low, and it adds new data and views
+for a migration team: a certificate inventory, a kind of change on each finding, a status file, lock
+files, a CNSA 2.0 reading and three dashboard views.
+
+- **Outputs have new keys, and the statement format stays "3".** Each new key is an addition. A
+  signed statement of 0.3.0 has the format "3", and the keys that `asc verify` reads do not change.
+  Technical: `ownreports.py` holds the exact schema of each new key. The signer program is the
+  program of 0.2.0, and `signer/release-sha256.txt` does not change.
 
 - **Lock files show the crypto libraries that come in indirectly.** In 0.2.1 the scan read the
   manifests only, so `cryptography` that came in through `paramiko` was not in the CBOM.

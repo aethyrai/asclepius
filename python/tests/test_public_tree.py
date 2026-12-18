@@ -1,4 +1,4 @@
-"""The public tree: Apache-2.0, version 0.2.1, honest limits in the README, no internal material."""
+"""The public tree: Apache-2.0, version 0.3.0, honest limits in the README, no internal material."""
 import re
 import subprocess
 import sys
@@ -10,7 +10,7 @@ import asclepius
 from asclepius import mitigation
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "0.2.1"   # RELEASING.md lists each file that holds it
+VERSION = "0.3.0"   # RELEASING.md lists each file that holds it
 FORBIDDEN = ["Proprietary", "All rights reserved", "and confidential", "psam", "SBIR",
              "COMPETITIVE-LANDSCAPE", "our repos", "our own repos", "estate recall review",
              "hades", "shai-hulud", "sandworm", "licensing@"]
@@ -191,7 +191,7 @@ def test_the_removed_strategy_document_is_gone_and_the_template_exists():
 
 def test_the_changelog_has_one_entry_for_each_release():
     c = (ROOT / "CHANGELOG.md").read_text()
-    assert re.findall(r"^## \[?(\d+\.\d+\.\d+)", c, re.M) == [VERSION, "0.2.0"]
+    assert re.findall(r"^## \[?(\d+\.\d+\.\d+)", c, re.M) == [VERSION, "0.2.1", "0.2.0"]
     assert "SSH classical key exchange" in c          # the removed rule names, for policy files (L8)
 
 
