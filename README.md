@@ -177,7 +177,9 @@ control row is evidence. It is not an assessment of the control. See
 against the CNSA 2.0 algorithm table: approved (ML-KEM-1024, ML-DSA-87), approved for software and
 firmware signing only (LMS, XMSS), not approved (every classical algorithm, ML-KEM-768, ML-DSA-65,
 SLH-DSA), or not settled by the scan (a use in code names no parameter set; a hybrid group). It is
-report only: it changes no category, exit code or `quantum_ready`. It states no CNSA date.
+report only: it changes no category, exit code or `quantum_ready`. It states the four CNSA 2.0 dates
+of the FAQ Ver. 2.2 (page 17): new acquisitions from January 1, 2027; equipment that cannot support
+CNSA 2.0 phased out by December 31, 2030; CNSA 2.0 mandated by December 31, 2031; the 2035 goal.
 
 For a statement, `asc verify` prints three things, each on its own: that the signature is valid, what the statement
 says about its signer, and that the second is the signer's own statement. Exit 0: accepted. Exit 1:

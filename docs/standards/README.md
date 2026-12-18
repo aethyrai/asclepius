@@ -23,6 +23,7 @@ from a summary or from a vendor article.
 | 2035: full migration | M-26-15, Phase 5 | Main body page 5 |
 | January 2, 2030: TLS 1.3 support | M-26-15, Appendix A | Appendix A page 3 |
 | The nine required plan sections | M-26-15, Appendix B | Appendix B page 1 |
+| January 1, 2027; December 31, 2030; December 31, 2031; 2035: the dates of `--profile cnsa-2.0` | CNSA 2.0 FAQ Ver. 2.2 | Page 17 |
 
 ## How to check a record
 

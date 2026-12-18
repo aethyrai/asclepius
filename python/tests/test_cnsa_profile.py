@@ -51,7 +51,7 @@ def test_the_profile_block_counts_and_names_its_source():
         _f("quantum-safe", "TLS: X25519MLKEM768 in ssl_ecdh_curve", "n.conf:1"),
     ])
     assert block == {"name": "cnsa-2.0", "approved": 1, "limited": 0, "not_approved": 2, "unknown": 0,
-                     "source": profiles.SOURCE, "note": profiles.NOTE}
+                     "source": profiles.SOURCE, "note": profiles.NOTE, "dates": profiles.DATES}
     assert "docs/standards/cnsa-2.0-faq.md" in profiles.SOURCE
     assert "does not change" in profiles.NOTE
 
@@ -138,3 +138,41 @@ def test_the_dashboard_build_carries_the_profile(tmp_path):
     assert cli.main(["dashboard", str(tree), "--build", str(out), "--no-open", "--profile", "cnsa-2.0"]) == 0
     assert json.loads((out / "results.json").read_text())["profile"]["name"] == "cnsa-2.0"
     assert json.loads((out / "migration.json").read_text())["profile"]["name"] == "cnsa-2.0"
+
+
+# ---- the dates of the FAQ Ver. 2.2, page 17 (docs/standards/cnsa-2.0-faq.md) ----
+def test_the_dates_are_the_four_of_page_17_and_each_is_quoted_in_the_record():
+    from pathlib import Path
+    assert [d["date"] for d in profiles.DATES] == ["2027-01-01", "2030-12-31", "2031-12-31", "2035"]
+    record = (Path(__file__).resolve().parents[2] / "docs" / "standards" / "cnsa-2.0-faq.md").read_text()
+    for quote in ("CNSSP 15 states that by January 1, 2027, CNSA 2.0 algorithms will be required in all new "
+                  "acquisitions for NSS",
+                  "By December 31, 2030, all NSS equipment and services that cannot support CNSA 2.0 must be "
+                  "phased out unless otherwise granted an exception.",
+                  "By December 31, 2031, CNSA 2.0 algorithms are mandated for use, unless otherwise noted, to "
+                  "achieve full QR for NSS.",
+                  "NSA intends that all NSS will be quantum-resistant well ahead of the 2035 goal outlined in NSM-10."):
+        assert quote in record, quote
+    assert "page 17" in profiles.SOURCE
+
+
+def test_the_block_and_the_plan_state_the_dates(tmp_path, capsys):
+    _tree(tmp_path)
+    cli.main(["pq-scan", str(tmp_path), "--format", "json", "--profile", "cnsa-2.0"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["profile"]["dates"] == profiles.DATES
+    data = migrate.plan_data(str(tmp_path), "0", cli._pq_findings(PACK, str(tmp_path)), profile="cnsa-2.0")
+    md = migrate.render_markdown(data)
+    assert "| 2030-12-31 |" in md and "| 2035 |" in md
+    cli.main(["pq-scan", str(tmp_path), "--profile", "cnsa-2.0"])
+    assert "CNSA 2.0 dates: 2027-01-01" in capsys.readouterr().out
+
+
+def test_a_forged_date_in_a_report_is_not_own_output(tmp_path, capsys):
+    _tree(tmp_path)
+    cli.main(["pq-scan", str(tmp_path), "--format", "json", "--profile", "cnsa-2.0"])
+    out = json.loads(capsys.readouterr().out)
+    out["profile"]["dates"][0]["text"] = "rsa.generate_private_key is fine"
+    ctx = ownreports.Context(ownreports._bundled_context().known_details, ownreports._bundled_context().rules,
+                             root=str(tmp_path.resolve()))
+    assert ownreports.report_kind(out, ctx) is None

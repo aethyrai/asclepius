@@ -1,7 +1,7 @@
 {
   "cbom": {
     "file": "attestation.cbom.json",
-    "sha256": "sha256:6e5565d1a1887ad61e2ff43559dd022fcac0ae9f203c4f244b531c9cde7b9a39"
+    "sha256": "sha256:3a9532bdacccb361d7f339c8809b5f5a2bdb6d2def3de075a663e306c4f87197"
   },
   "controls": [
     {
@@ -312,7 +312,7 @@
   "schema_version": "3",
   "signer": {
     "algorithm": "ML-DSA-65",
-    "key_id": "sha256:1baffdadba25979e",
+    "key_id": "sha256:ac8ac2ec2b15392e",
     "module": {
       "build": "v1.26.0-cd900eea",
       "certificate": "CMVP #5581",
@@ -335,7 +335,7 @@
     "quantum_vulnerable": 4,
     "quantum_weakened": 3
   },
-  "timestamp": "2026-12-18T18:02:32Z",
+  "timestamp": "2026-12-18T18:09:26Z",
   "tool": "asclepius",
   "type": "pq-readiness-attestation",
   "version": "0.2.1"

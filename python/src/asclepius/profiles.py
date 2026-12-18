@@ -8,7 +8,8 @@ CNSA 2.0 (`--profile cnsa-2.0`): the algorithm table of the NSA CNSA 2.0 FAQ Ver
 cites the record, and not in a rule pack: a custom pack is untrusted input and must not be able to
 declare an algorithm CNSA-approved.
 
-The record has no per-category deadline quotes, so this profile states no CNSA date.
+The dates are the four of page 17 of the FAQ, quoted in the record. Ver. 2.2 has no date for each kind
+of equipment, so the profile states none.
 """
 from __future__ import annotations
 
@@ -26,7 +27,16 @@ LABELS = {
     "unknown": "CNSA 2.0: not settled by the scan",
 }
 SOURCE = ("NSA, CNSA 2.0 FAQ Ver. 2.2 (October 2026), table \"Commercial National Security Algorithm Suite 2.0\", "
-          "pages 7 and 8; SLH-DSA page 11 — docs/standards/cnsa-2.0-faq.md")
+          "pages 7 and 8; SLH-DSA page 11; dates page 17 — docs/standards/cnsa-2.0-faq.md")
+# The four dates of page 17 (docs/standards/cnsa-2.0-faq.md, "The dates"). They apply to all NSS.
+DATES = [
+    {"date": "2027-01-01", "text": "CNSA 2.0 algorithms required in all new acquisitions for national security "
+                                   "systems"},
+    {"date": "2030-12-31", "text": "equipment and services that cannot support CNSA 2.0 phased out, unless granted "
+                                   "an exception"},
+    {"date": "2031-12-31", "text": "CNSA 2.0 algorithms mandated for use, unless otherwise noted"},
+    {"date": "2035", "text": "goal: all national security systems quantum-resistant (NSM-10)"},
+]
 NOTE = ("Report only: the CNSA 2.0 profile does not change a category, an exit code or quantum_ready. "
         "Approved: ML-KEM-1024, ML-DSA-87, AES-256, SHA-384 or SHA-512; LMS or XMSS for software and firmware "
         "signing only. A use in code names no parameter set, and a hybrid group is not settled by the table: "
@@ -94,7 +104,8 @@ def block(profile: str, findings: list[Finding]) -> dict:
         if s is not None:
             counts[s] += 1
     return {"name": profile, "approved": counts["approved"], "limited": counts["limited"],
-            "not_approved": counts["not-approved"], "unknown": counts["unknown"], "source": SOURCE, "note": NOTE}
+            "not_approved": counts["not-approved"], "unknown": counts["unknown"], "source": SOURCE, "note": NOTE,
+            "dates": [dict(d) for d in DATES]}
 
 
 def summary_line(b: dict) -> str:
@@ -103,16 +114,22 @@ def summary_line(b: dict) -> str:
             f"Source: {b['source']}.")
 
 
+def dates_line() -> str:
+    return "CNSA 2.0 dates: " + "; ".join(f"{d['date']} {d['text']}" for d in DATES) + "."
+
+
 def plan_section(profile: str) -> dict:
     """The derived profile part of a migration plan."""
     return {"name": profile, "source": SOURCE, "note": NOTE,
-            "targets": [{"use": use, "target": target} for use, target in TARGETS]}
+            "targets": [{"use": use, "target": target} for use, target in TARGETS],
+            "dates": [dict(d) for d in DATES]}
 
 
 def render_plan_section(p: dict) -> list[str]:
     out = ["\n## CNSA 2.0 profile (report only)\n", p["note"], "",
            "| Use | CNSA 2.0 target |", "|---|---|"]
     out += [f"| {t['use']} | {t['target']} |" for t in p["targets"]]
-    out += ["", f"Source: {p['source']}.",
-            "The profile states no CNSA date: the record holds the algorithm table only."]
+    out += ["", "| Date | CNSA 2.0 |", "|---|---|"]
+    out += [f"| {d['date']} | {d['text']} |" for d in p["dates"]]
+    out += ["", f"Source: {p['source']}."]
     return out

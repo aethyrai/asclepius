@@ -537,6 +537,7 @@ def _print_pq_text(pack: packs.Pack, findings: list, root: str, scorer: risk.Sco
     print("plan migration to ML-KEM (FIPS 203, key exchange) / ML-DSA (FIPS 204, signatures).")
     if profile is not None:
         print(profiles.summary_line(profiles.block(profile, findings)))
+        print(profiles.dates_line())
     if scored:
         print(scorer.summary_line())
     if note:

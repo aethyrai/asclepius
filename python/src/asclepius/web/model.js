@@ -1,6 +1,6 @@
 // Scan result and attestation to a view model. Pure: no DOM, no window. Every value comes from a
 // field of a loaded file; nothing here invents a metric.
-import { findingStatus } from "./profile.js";
+import { findingStatus, profileEvents } from "./profile.js";
 
 // CWE tags asclepius assigns per category (see report.py _CWE).
 export const CWE = {
@@ -430,6 +430,7 @@ export function deadlineTimeline(m) {
     }
     byYear[c.expiresYear].certs.push(c);
   });
+  profileEvents(m.profile).forEach(function (e) { events.push(e); });   // a profile's own dates, when one is loaded
   events.sort(function (a, b) { return a.year - b.year || a.order - b.order; });
   return { stated: true, scanYear: h.now, source: h.source, events: events };
 }

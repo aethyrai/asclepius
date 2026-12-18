@@ -26,6 +26,8 @@ export function render(m, r, act) {
   tl.events.forEach(function (e) {
     if (e.kind === "now") {
       list.appendChild(item(e.year, "Scan year", el("p", { class: "tl-text" }, "The year of the scan. The exposure score counts from here.")));
+    } else if (e.kind === "profile") {
+      list.appendChild(item(e.year, e.title, el("p", { class: "tl-text" }, "From the report-only profile of the scan.")));
     } else if (e.kind === "deadline") {
       const text = plural(e.findings, "finding", "findings") + " in source, certificates and settings to migrate by then" +
         (e.unknown ? ". " + plural(e.unknown, "of them has no stated role", "of them have no stated role") : "") + ".";

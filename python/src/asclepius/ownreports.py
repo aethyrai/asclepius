@@ -455,8 +455,10 @@ _CNSA = ("enum", frozenset(profiles.STATUSES))
 # the count block of a report-only profile: fixed sentences, counts
 _PROFILE = _map({"name": ("enum", frozenset(profiles.PROFILES)), "approved": "int", "limited": "int",
                  "not_approved": "int", "unknown": "int", "source": _const(profiles.SOURCE),
-                 "note": _const(profiles.NOTE)},
-                ("name", "approved", "limited", "not_approved", "unknown", "source", "note"))
+                 "note": _const(profiles.NOTE),
+                 "dates": ("list", _map({"date": _const(*(d["date"] for d in profiles.DATES)),
+                                         "text": _const(*(d["text"] for d in profiles.DATES))}, ("date", "text")))},
+                ("name", "approved", "limited", "not_approved", "unknown", "source", "note", "dates"))
 
 _ATTESTATION = _map({
     "schema_version": _const("3"), "tool": _const("asclepius"), "version": "version",

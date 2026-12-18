@@ -41,8 +41,11 @@
   - Report only: the profile changes no category, exit code or `quantum_ready`. An unknown profile
     name is refused (exit 2).
   - The table is code that cites docs/standards/cnsa-2.0-faq.md, not rule-pack data: a custom pack
-    must not be able to declare an algorithm CNSA-approved. The record has no deadline quote, so
-    the profile states no CNSA date.
+    must not be able to declare an algorithm CNSA-approved.
+  - The profile states the four dates of the FAQ Ver. 2.2, page 17, quoted in the record: January
+    1, 2027 (new acquisitions), December 31, 2030 (equipment that cannot support CNSA 2.0 phased
+    out), December 31, 2031 (CNSA 2.0 mandated) and the 2035 goal. Ver. 2.2 has no date for each
+    kind of equipment, so the profile states none.
 
 - **Three new dashboard views for planning.**
   - **Certificates:** one card for each certificate, by fingerprint, from its inventory record. A

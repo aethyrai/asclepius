@@ -205,3 +205,14 @@ test("a transitive library is tagged in the detail panel", () => {
   const d = text(detailPanel.render(m, { ...DEFAULTS, item: m.assets[0].id }, { closeItem() {}, go() {} }));
   assert.match(d, /transitive \(lock file\)/);
 });
+
+test("with a profile block, the deadlines view adds its dates", () => {
+  const dates = [{ date: "2027-01-01", text: "required in new acquisitions" }, { date: "2035", text: "goal" }];
+  const m = normalize({ risk_inputs: RISK, profile: { ...PROFILE, dates }, findings: [] }, null);
+  const tl = deadlineTimeline(m);
+  assert.deepEqual(tl.events.filter((e) => e.kind === "profile").map((e) => e.year), [2027, 2035]);
+  const t = text(deadlines.render(m, { ...DEFAULTS, view: "deadlines" }, spy()));
+  assert.match(t, /CNSA 2\.0, 2027-01-01: required in new acquisitions/);
+  const plain = text(deadlines.render(normalize({ risk_inputs: RISK, findings: [] }, null), { ...DEFAULTS }, spy()));
+  assert.doesNotMatch(plain, /CNSA/);
+});
